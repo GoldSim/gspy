@@ -1,4 +1,4 @@
-#include "ConfigManager.h"
+    #include "ConfigManager.h"
 #include <Windows.h>
 #include <fstream>
 #include "json.hpp"
@@ -25,34 +25,45 @@ static std::string get_base_path_without_extension() {
     return base_path;
 }
 
+std::string GetBaseDirectory() {
+    std::string base_path = get_base_path_without_extension();
+    size_t last_slash = base_path.find_last_of("\\/");
+    if (last_slash != std::string::npos) {
+        return base_path.substr(0, last_slash);
+    }
+    return ".";
+}
+
 std::string GetConfigFilename() {
-    return get_base_path_without_extension() + ".json";
+    std::string exact_json = get_base_path_without_extension() + ".json";
+    std::ifstream f(exact_json);
+    if (f.good()) {
+        return exact_json;
+    }
+    // Fallback to gspy.json in the same directory
+    std::string fallback_json = GetBaseDirectory() + "\\gspy.json";
+    return fallback_json;
 }
 
 std::string GetLogFilename() {
     std::string config_path = GetConfigFilename();
     std::string default_name;
 
-    size_t dot_pos = config_path.find_last_of(".");
-    if (dot_pos != std::string::npos) {
-        default_name = config_path.substr(0, dot_pos) + "_log.txt";
-    }
-    else {
-        default_name = config_path + "_log.txt";
-    }
-
+    // If config exists and specifies script_name, use it
     std::ifstream f(config_path);
     if (f.is_open()) {
         try {
             json data = json::parse(f);
             if (data.contains("script_name")) {
                 std::string script_name = data["script_name"];
-                return script_name + "_log.txt";
+                return GetBaseDirectory() + "\\" + script_name + "_log.txt";
             }
         }
         catch (json::parse_error&) { /* Fall through to default */ }
     }
-    return default_name;
+
+    // Default to gspy_log.txt in the same directory
+    return GetBaseDirectory() + "\\gspy_log.txt";
 }
 
 int GetLogLevel() {

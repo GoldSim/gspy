@@ -1,0 +1,86 @@
+{
+  "python_path": "../../../python_runtime",
+  "script_path": "timeseries_handler.py",
+  "function_name": "process_timeseries_demo",
+  "log_level": 3,
+  "inputs": [
+    {
+      "name": "Scalar_Calendar_Input",
+      "type": "timeseries",
+      "dimensions": []
+    },
+    {
+      "name": "Vector_Elapsed_Input",
+      "type": "timeseries",
+      "dimensions": [3]
+    },
+    {
+      "name": "Matrix_Calendar_Input",
+      "type": "timeseries",
+      "dimensions": [3, 2]
+    },
+    {
+      "name": "Offset_Value",
+      "type": "scalar",
+      "dimensions": []
+    }
+  ],
+  "outputs": [
+    {
+      "name": "Scalar_Instantaneous_TS",
+      "type": "timeseries",
+      "dimensions": [],
+      "max_points": 100,
+      "time_basis": "calendar",
+      "data_type": "instantaneous"
+    },
+    {
+      "name": "Scalar_Constant_Next_TS",
+      "type": "timeseries",
+      "dimensions": [],
+      "max_points": 100,
+      "time_basis": "calendar",
+      "data_type": "constant"
+    },
+    {
+      "name": "Scalar_Change_Next_TS",
+      "type": "timeseries",
+      "dimensions": [],
+      "max_points": 100,
+      "time_basis": "calendar",
+      "data_type": "change"
+    },
+    {
+      "name": "Scalar_Discrete_Pulse_TS",
+      "type": "timeseries",
+      "dimensions": [],
+      "max_points": 100,
+      "time_basis": "calendar",
+      "data_type": "discrete"
+    },
+    {
+      "name": "Scalar_Converted_Previous_TS",
+      "type": "timeseries",
+      "dimensions": [],
+      "max_points": 100,
+      "time_basis": "calendar",
+      "data_type": 4
+    },
+    {
+      "name": "Matrix_Calendar_Constant_TS",
+      "type": "timeseries",
+      "dimensions": [3, 2],
+      "max_points": 100,
+      "time_basis": "calendar",
+      "data_type": "constant"
+    },
+    {
+      "name": "Vector_Elapsed_Instantaneous_TS",
+      "type": "timeseries",
+      "dimensions": [3],
+      "max_points": 100,
+      "time_basis": "elapsed",
+      "data_type": "instantaneous"
+    }
+  ]
+}

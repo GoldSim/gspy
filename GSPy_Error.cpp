@@ -1,23 +1,27 @@
 #include "GSPy_Error.h"
 #include "Logger.h"
-#include <cstring> // For strncpy_s
+#include <cstring>
+#include <Windows.h>
 
-// The static buffer now lives here, dedicated to our error messenger.
-static char errorMessageBuffer[256];
+// Static buffer to ensure error string memory persists after function returns
+static char errorMessageBuffer[1024];
 
-// The function's implementation is moved here.
 void SendErrorToGoldSim(const std::string& message, int* status, double* outargs)
 {
-    // For 64-bit DLLs running in separate process space, pointer-based error
-    // messages don't work. Instead, we just set the status to indicate failure.
-    // The error message is logged, and GoldSim will show a generic error.
-    
-    // Log the full error message
+    // Log the full error message to gspy_log.txt
     LogError("Fatal error to report to GoldSim: " + message);
     
-    // Tell GoldSim a fatal error occurred
-    // Use status = 1 for generic failure (not -1 which expects a pointer)
-    *status = 1;
+    // Copy into static buffer (null-terminated)
+    strncpy_s(errorMessageBuffer, sizeof(errorMessageBuffer), message.c_str(), _TRUNCATE);
+    
+    // Pass pointer to error message in outargs[0] as required by GoldSim Appendix C
+    if (outargs != nullptr) {
+        const char* pMsg = errorMessageBuffer;
+        memcpy(&outargs[0], &pMsg, sizeof(const char*));
+    }
+    
+    // Status -1 instructs GoldSim to read and display the error message from outargs[0]
+    *status = -1;
     
     LogDebug("Status set to: " + std::to_string(*status));
 }

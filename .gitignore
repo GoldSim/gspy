@@ -48,7 +48,6 @@ GSPy_*.txt
 # Test executables and scripts
 tests/*.exe
 test_*.exe
-test_*.py
 TEST_RESULTS.md
 
 # Development scripts (but keep build_and_distribute.bat)
@@ -78,6 +77,3 @@ vcpkg_installed/
 # GSPy specific binaries
 *.dll
 *.pyd
-
-# GoldSim binary files
-*.gsm

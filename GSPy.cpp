@@ -41,7 +41,6 @@ extern "C" void GSPy(int methodID, int* status, double* inargs, double* outargs)
             break;
 
         case 2: // Report Version
-            LogInfo("Reporting version to GoldSim: " + std::string(GSPY_VERSION));
             outargs[0] = GSPY_VERSION_DOUBLE;
             break;
 

@@ -1,5 +1,5 @@
 {
-  "python_path": "C:\\Users\\JasonLillywhite\\AppData\\Local\\Programs\\Python\\Python314",
+  "python_path": "../../../python_runtime",
   "script_path": "mixed_types.py",
   "function_name": "process_data",
   "log_level": 3,
@@ -7,7 +7,9 @@
     {
       "name": "input_vector",
       "type": "vector",
-      "dimensions": [ 5 ]
+      "dimensions": [
+        5
+      ]
     },
     {
       "name": "scalar_1",
@@ -22,7 +24,10 @@
     {
       "name": "input_matrix",
       "type": "matrix",
-      "dimensions": [ 3, 2 ]
+      "dimensions": [
+        3,
+        2
+      ]
     },
     {
       "name": "scalar_3",
@@ -39,7 +44,7 @@
       "type": "timeseries",
       "dimensions": []
     },
-	{
+    {
       "name": "scalar_4",
       "type": "scalar",
       "dimensions": []
@@ -49,7 +54,10 @@
     {
       "name": "output_matrix",
       "type": "matrix",
-      "dimensions": [ 4, 2 ]
+      "dimensions": [
+        4,
+        2
+      ]
     },
     {
       "name": "output_timeseries",
@@ -67,16 +75,19 @@
       "type": "table",
       "max_elements": 500
     },
-
     {
       "name": "output_vector_1",
       "type": "vector",
-      "dimensions": [ 6 ]
+      "dimensions": [
+        6
+      ]
     },
     {
       "name": "output_vector_2",
       "type": "vector",
-      "dimensions": [ 3 ]
+      "dimensions": [
+        3
+      ]
     },
     {
       "name": "output_scalar_2",

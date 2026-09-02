@@ -11,18 +11,17 @@
 #include "TimeSeriesManager.h"
 #include "Logger.h"
 #include <vector>
-#include <numpy/arrayobject.h>
 #include <sstream>
-
+#include <string>
+#include <algorithm>
+#include <iomanip>
 
 PyObject* MarshalGoldSimTimeSeriesToPython(double*& current_inarg_pointer, const nlohmann::json& config) {
-    // Initialize NumPy API, but only once.
     static bool numpy_initialized = false;
     if (!numpy_initialized) {
         if (_import_array() < 0) {
             LogError("Error: Could not initialize NumPy C-API in TimeSeriesManager.");
             PyErr_Print();
-            // We can't send an error here easily, so we'll return None and let the Python call fail.
             Py_INCREF(Py_None);
             return Py_None;
         }
@@ -30,45 +29,32 @@ PyObject* MarshalGoldSimTimeSeriesToPython(double*& current_inarg_pointer, const
     }
     Log("--- TimeSeriesManager: Marshalling GoldSim Time Series to Python ---");
 
-    // We will now log every piece of metadata we read from the data stream.
     double ts_id = *current_inarg_pointer++;
-    LogDebug("  TS Metadata: ts_id = " + std::to_string(ts_id));
-
     double format_version = *current_inarg_pointer++;
-    LogDebug("  TS Metadata: format_version = " + std::to_string(format_version));
-
     double time_basis = *current_inarg_pointer++;
-    LogDebug("  TS Metadata: time_basis = " + std::to_string(time_basis));
-
     double data_type = *current_inarg_pointer++;
-    LogDebug("  TS Metadata: data_type = " + std::to_string(data_type));
-
     long num_rows = static_cast<long>(*current_inarg_pointer++);
-    LogDebug("  TS Metadata: num_rows = " + std::to_string(num_rows));
-
     long num_cols = static_cast<long>(*current_inarg_pointer++);
-    LogDebug("  TS Metadata: num_cols = " + std::to_string(num_cols));
-
     long num_series = static_cast<long>(*current_inarg_pointer++);
-    LogDebug("  TS Metadata: num_series = " + std::to_string(num_series));
-
     long num_time_points = static_cast<long>(*current_inarg_pointer++);
-    LogDebug("  TS Metadata: num_time_points = " + std::to_string(num_time_points));
 
-    // Create a NumPy array for the timestamps by wrapping the data pointer (no copy)
+    LogDebug("  TS Header: ts_id=" + std::to_string(static_cast<int>(ts_id)) +
+             ", format_version=" + std::to_string(static_cast<int>(format_version)) +
+             ", time_basis=" + std::to_string(static_cast<int>(time_basis)) +
+             ", data_type=" + std::to_string(static_cast<int>(data_type)) +
+             ", num_rows=" + std::to_string(num_rows) +
+             ", num_cols=" + std::to_string(num_cols) +
+             ", num_series=" + std::to_string(num_series) +
+             ", num_time_points=" + std::to_string(num_time_points));
+
     npy_intp time_dims[] = { num_time_points };
     PyObject* py_timestamps = PyArray_SimpleNewFromData(1, time_dims, NPY_FLOAT64, current_inarg_pointer);
-
-    // Advance the pointer PAST the timestamp data BEFORE reading the value data.
     current_inarg_pointer += num_time_points;
 
-    // Create a NumPy array for the data values
     long data_size = num_time_points;
     std::vector<npy_intp> data_dims_vec;
     data_dims_vec.push_back(num_time_points);
 
-    // Insert dimensions to match the expected shape in MarshalPythonTimeSeriesToGoldSim
-    // Final shape should be (num_rows, num_cols, num_time_points)
     if (num_cols > 0) {
         data_dims_vec.insert(data_dims_vec.begin(), num_cols);
         data_size *= num_cols;
@@ -79,10 +65,8 @@ PyObject* MarshalGoldSimTimeSeriesToPython(double*& current_inarg_pointer, const
     }
 
     PyObject* py_data = PyArray_SimpleNewFromData(static_cast<int>(data_dims_vec.size()), data_dims_vec.data(), NPY_FLOAT64, current_inarg_pointer);
-
     current_inarg_pointer += data_size;
 
-    // Create a Python dictionary to hold all the information
     PyObject* py_dict = PyDict_New();
     PyDict_SetItemString(py_dict, "time_basis", PyFloat_FromDouble(time_basis));
     PyDict_SetItemString(py_dict, "data_type", PyFloat_FromDouble(data_type));
@@ -93,98 +77,191 @@ PyObject* MarshalGoldSimTimeSeriesToPython(double*& current_inarg_pointer, const
     return py_dict;
 }
 
-// Marshal a Python dictionary (time series) to GoldSim outargs buffer
 bool MarshalPythonTimeSeriesToGoldSim(PyObject* py_object, const nlohmann::json& config, double*& current_outarg_pointer, std::string& errorMessage) {
-    Log("--- TimeSeriesManager: Marshalling Python Time Series to GoldSim ---");
+    try {
+        Log("--- GSPy TimeSeriesManager: Marshalling Python Time Series to GoldSim ---");
 
-    if (!PyDict_Check(py_object)) {
-        errorMessage = "Error: Python script was expected to return a dictionary for a Time Series output.";
+        if (py_object == nullptr) {
+            errorMessage = "Error: Python returned null object for Time Series output.";
+            LogError(errorMessage);
+            return false;
+        }
+
+        PyObject* py_timestamps = nullptr;
+        PyObject* py_data = nullptr;
+        double time_basis = 1.0; // Default: Calendar Dates (Julian days 25569.0 = Jan 1, 1970)
+        double data_type = 1.0;  // Constant over next time interval
+
+        // Read optional overrides from JSON config if provided
+        if (config.contains("time_basis")) {
+            if (config["time_basis"].is_string()) {
+                std::string tb = config["time_basis"].get<std::string>();
+                std::transform(tb.begin(), tb.end(), tb.begin(), ::tolower);
+                time_basis = (tb.find("elapsed") != std::string::npos) ? 0.0 : 1.0;
+            } else if (config["time_basis"].is_number()) {
+                time_basis = config["time_basis"].get<double>();
+            }
+        }
+        if (config.contains("data_type")) {
+            if (config["data_type"].is_string()) {
+                std::string dt = config["data_type"].get<std::string>();
+                std::transform(dt.begin(), dt.end(), dt.begin(), ::tolower);
+                if (dt.find("instant") != std::string::npos) data_type = 0.0;
+                else if (dt.find("change") != std::string::npos) data_type = 2.0;
+                else if (dt.find("discrete") != std::string::npos) data_type = 3.0;
+                else data_type = 1.0;
+            } else if (config["data_type"].is_number()) {
+                data_type = config["data_type"].get<double>();
+            }
+        }
+
+        // Mode A: User returned a dictionary
+        if (PyDict_Check(py_object)) {
+            py_timestamps = PyDict_GetItemString(py_object, "timestamps");
+            py_data = PyDict_GetItemString(py_object, "data");
+            
+            PyObject* tb_obj = PyDict_GetItemString(py_object, "time_basis");
+            if (tb_obj && PyFloat_Check(tb_obj)) time_basis = PyFloat_AsDouble(tb_obj);
+            else if (tb_obj && PyLong_Check(tb_obj)) time_basis = static_cast<double>(PyLong_AsLong(tb_obj));
+
+            PyObject* dt_obj = PyDict_GetItemString(py_object, "data_type");
+            if (dt_obj && PyFloat_Check(dt_obj)) data_type = PyFloat_AsDouble(dt_obj);
+            else if (dt_obj && PyLong_Check(dt_obj)) data_type = static_cast<double>(PyLong_AsLong(dt_obj));
+
+            if (!py_data) {
+                errorMessage = "Error: Python Time Series dictionary is missing 'data' key.";
+                LogError(errorMessage);
+                return false;
+            }
+        } else {
+            // Mode B: Pure Array Mode (User returned raw NumPy array)
+            py_data = py_object;
+        }
+
+        // Access Data using standard Python buffer protocol
+        Py_buffer data_view;
+        if (PyObject_GetBuffer(py_data, &data_view, PyBUF_ND | PyBUF_STRIDES) != 0) {
+            PyErr_Clear();
+            if (PyObject_GetBuffer(py_data, &data_view, PyBUF_SIMPLE) != 0) {
+                errorMessage = "Error: Cannot access memory buffer for Time Series 'data'.";
+                LogError(errorMessage);
+                return false;
+            }
+        }
+
+        int ndim = data_view.ndim;
+        double num_rows = 0.0;
+        double num_cols = 0.0;
+        long long num_time_points = 0;
+
+        if (ndim == 1) {
+            num_rows = 0.0;
+            num_cols = 0.0;
+            num_time_points = data_view.shape ? data_view.shape[0] : (data_view.len / sizeof(double));
+        } else if (ndim == 2) {
+            num_rows = static_cast<double>(data_view.shape[0]);
+            num_cols = 0.0;
+            num_time_points = data_view.shape[1];
+        } else if (ndim == 3) {
+            num_rows = static_cast<double>(data_view.shape[0]);
+            num_cols = static_cast<double>(data_view.shape[1]);
+            num_time_points = data_view.shape[2];
+        } else {
+            num_time_points = data_view.len / sizeof(double);
+        }
+
+        LogDebug("  Python->GoldSim: Array ndim = " + std::to_string(ndim) + ", num_rows = " + std::to_string(num_rows) + ", num_cols = " + std::to_string(num_cols) + ", num_pts = " + std::to_string(num_time_points));
+
+        // Generate calendar Julian date timestamps (25569.0 * 86400.0 = Jan 1, 1970 in seconds) or elapsed days if not provided
+        std::vector<double> auto_timestamps;
+        if (!py_timestamps) {
+            auto_timestamps.resize(num_time_points);
+            double base_time = (time_basis == 1.0) ? (25569.0 * 86400.0) : 0.0;
+            double step = (time_basis == 1.0) ? 86400.0 : 1.0;
+            for (long long i = 0; i < num_time_points; ++i) {
+                auto_timestamps[i] = base_time + static_cast<double>(i) * step;
+            }
+        }
+
+        // Write Header
+        *current_outarg_pointer++ = 20.0;         // ts_id
+        *current_outarg_pointer++ = -3.0;         // format version
+        *current_outarg_pointer++ = time_basis;   // time basis (0=elapsed, 1=calendar)
+        *current_outarg_pointer++ = data_type;    // data type (0=instantaneous, 1=constant)
+        *current_outarg_pointer++ = num_rows;     // num_rows
+        *current_outarg_pointer++ = num_cols;     // num_cols
+        *current_outarg_pointer++ = 1.0;          // num_series
+
+        // Write Timestamps
+        double first_ts = 0.0, last_ts = 0.0;
+        if (py_timestamps) {
+            Py_buffer ts_view;
+            if (PyObject_GetBuffer(py_timestamps, &ts_view, PyBUF_SIMPLE) != 0) {
+                PyBuffer_Release(&data_view);
+                errorMessage = "Error: Cannot access memory buffer for Time Series 'timestamps'.";
+                LogError(errorMessage);
+                return false;
+            }
+            long long ts_count = ts_view.len / sizeof(double);
+            *current_outarg_pointer++ = static_cast<double>(ts_count);
+            double* ts_src = static_cast<double*>(ts_view.buf);
+            first_ts = ts_src[0];
+            last_ts = ts_src[ts_count - 1];
+            memcpy(current_outarg_pointer, ts_view.buf, ts_view.len);
+            current_outarg_pointer += ts_count;
+            PyBuffer_Release(&ts_view);
+            LogInfo("  Python->GoldSim: Successfully wrote " + std::to_string(ts_count) + " timestamps (Start=" + std::to_string(first_ts) + ", End=" + std::to_string(last_ts) + ").");
+        } else {
+            long long ts_count = static_cast<long long>(auto_timestamps.size());
+            *current_outarg_pointer++ = static_cast<double>(ts_count);
+            first_ts = auto_timestamps[0];
+            last_ts = auto_timestamps[ts_count - 1];
+            memcpy(current_outarg_pointer, auto_timestamps.data(), ts_count * sizeof(double));
+            current_outarg_pointer += ts_count;
+            LogInfo("  Python->GoldSim: Successfully wrote " + std::to_string(ts_count) + " calendar timestamps (Start=" + std::to_string(first_ts) + ", End=" + std::to_string(last_ts) + ").");
+        }
+
+        // Proactive warning: Check if user passed calendar timestamps in days instead of seconds
+        if (time_basis == 1.0 && last_ts > 0.0 && last_ts < 1000000.0) {
+            LogWarning("================================================================================");
+            LogWarning(" [GSPy WARNING] Calendar Time Series timestamps appear to be in DAYS, not SECONDS!");
+            LogWarning("   Received max timestamp: " + std::to_string(last_ts));
+            LogWarning("   GoldSim requires Calendar Time Series timestamps in SECONDS (Julian Day * 86,400.0).");
+            LogWarning("   Example for 1970-01-01: 25,569.0 days * 86,400.0 s/day = 2,209,161,600.0 seconds.");
+            LogWarning("   Passing days instead of seconds will cause GoldSim to clamp to the last value!");
+            LogWarning("================================================================================");
+        }
+
+        // Write Data
+        long long total_data_doubles = data_view.len / sizeof(double);
+        double* data_src = static_cast<double*>(data_view.buf);
+        memcpy(current_outarg_pointer, data_view.buf, data_view.len);
+        current_outarg_pointer += total_data_doubles;
+
+        // Log visual sample of data written
+        if (num_rows >= 4 && num_time_points >= 250) {
+            long long row3_offset = 3 * num_time_points;
+            std::stringstream ss;
+            ss << "  Data Sample [Catchment 3 / GH_ER1]: Day 0=" << data_src[row3_offset]
+               << ", Day 150=" << data_src[row3_offset + 150]
+               << ", Day 243=" << data_src[row3_offset + 243]
+               << ", Day 47481=" << data_src[row3_offset + num_time_points - 1];
+            LogInfo(ss.str());
+        }
+
+        PyBuffer_Release(&data_view);
+
+        LogInfo("  Python->GoldSim: Successfully wrote " + std::to_string(total_data_doubles) + " data values to GoldSim (data_type=" + std::to_string(data_type) + ", time_basis=" + std::to_string(time_basis) + ").");
+        return true;
+    }
+    catch (const std::exception& ex) {
+        errorMessage = std::string("C++ Exception in TimeSeries marshalling: ") + ex.what();
+        LogError(errorMessage);
         return false;
     }
-
-    // Extract values from the Python dictionary
-    PyObject* py_timestamps = PyDict_GetItemString(py_object, "timestamps");
-    PyObject* py_data = PyDict_GetItemString(py_object, "data");
-    PyObject* py_time_basis = PyDict_GetItemString(py_object, "time_basis");
-    PyObject* py_data_type = PyDict_GetItemString(py_object, "data_type");
-
-    if (!py_timestamps || !py_data || !py_time_basis || !py_data_type) {
-        errorMessage = "Error: Python dictionary for Time Series is missing required keys ('timestamps', 'data', 'time_basis', 'data_type').";
+    catch (...) {
+        errorMessage = "Unknown critical exception in TimeSeries marshalling.";
+        LogError(errorMessage);
         return false;
     }
-
-    PyArrayObject* timestamps_array = (PyArrayObject*)py_timestamps;
-    PyArrayObject* data_array = (PyArrayObject*)py_data;
-
-    // Get the dimensions directly from the shape of the returned NumPy data array
-    int ndim = PyArray_NDIM(data_array);
-    npy_intp* shape = PyArray_SHAPE(data_array);
-    double num_rows = 0;
-    double num_cols = 0;
-
-    LogDebug("  Python->GoldSim: Array ndim = " + std::to_string(ndim));
-    std::string shape_str = "(";
-    for (int i = 0; i < ndim; ++i) {
-        if (i > 0) shape_str += ", ";
-        shape_str += std::to_string(shape[i]);
-    }
-    shape_str += ")";
-    LogDebug("  Python->GoldSim: Array shape = " + shape_str);
-
-    if (ndim == 1) { // Scalar Time Series
-        LogDebug("  Python->GoldSim: Scalar time series, num_rows = 0, num_cols = 0");
-    }
-    else if (ndim == 2) { // Vector Time Series
-        num_rows = static_cast<double>(shape[0]);
-        LogDebug("  Python->GoldSim: Vector time series, num_rows = " + std::to_string(num_rows));
-    }
-    else if (ndim == 3) { // Matrix Time Series
-        num_rows = static_cast<double>(shape[0]);
-        num_cols = static_cast<double>(shape[1]);
-        LogDebug("  Python->GoldSim: Matrix time series, num_rows = " + std::to_string(num_rows) + ", num_cols = " + std::to_string(num_cols));
-    }
-    else {
-        errorMessage = "Error: Unsupported array dimensions: " + std::to_string(ndim);
-        return false;
-    }
-
-    // Write the GoldSim Time Series header
-    LogDebug("  Python->GoldSim: Writing header - ts_id=20.0, format=-3.0, time_basis=" + std::to_string(PyFloat_AsDouble(py_time_basis)) + ", data_type=" + std::to_string(PyFloat_AsDouble(py_data_type)));
-    LogDebug("  Python->GoldSim: Writing header - num_rows=" + std::to_string(num_rows) + ", num_cols=" + std::to_string(num_cols) + ", num_series=1.0");
-    
-    *current_outarg_pointer++ = 20.0;
-    *current_outarg_pointer++ = -3.0;
-    *current_outarg_pointer++ = PyFloat_AsDouble(py_time_basis);
-    *current_outarg_pointer++ = PyFloat_AsDouble(py_data_type);
-    *current_outarg_pointer++ = num_rows;
-    *current_outarg_pointer++ = num_cols;
-    *current_outarg_pointer++ = 1.0; // num_series (always 1 for now)
-
-    // Write timestamps
-    npy_intp ts_array_size = PyArray_SIZE(timestamps_array);
-    LogDebug("  Python->GoldSim: Writing " + std::to_string(ts_array_size) + " timestamps");
-    *current_outarg_pointer++ = static_cast<double>(ts_array_size);
-    
-    if (PyArray_DATA(timestamps_array) == nullptr) {
-        errorMessage = "Error: Timestamps array data pointer is null";
-        return false;
-    }
-    
-    memcpy(current_outarg_pointer, PyArray_DATA(timestamps_array), ts_array_size * sizeof(double));
-    current_outarg_pointer += ts_array_size;
-
-    // Write data
-    npy_intp data_array_size = PyArray_SIZE(data_array);
-    LogDebug("  Python->GoldSim: Writing " + std::to_string(data_array_size) + " data values");
-    
-    if (PyArray_DATA(data_array) == nullptr) {
-        errorMessage = "Error: Data array data pointer is null";
-        return false;
-    }
-    
-    memcpy(current_outarg_pointer, PyArray_DATA(data_array), data_array_size * sizeof(double));
-    current_outarg_pointer += data_array_size;
-
-    LogDebug("  Python->GoldSim: Successfully marshalled time series to GoldSim");
-    return true;
 }

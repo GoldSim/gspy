@@ -25,8 +25,8 @@
         %(AdditionalLibraryDirectories)
       </AdditionalLibraryDirectories>
       <!-- Use Debug library for Debug builds, Release library for Release builds -->
-      <AdditionalDependencies Condition="'$(Configuration)'=='Debug'">python314_d.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalDependencies Condition="'$(Configuration)'=='Release'">python314.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(Configuration)'=='Debug'">python314_d.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies Condition="'$(Configuration)'=='Release'">python314.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup />
