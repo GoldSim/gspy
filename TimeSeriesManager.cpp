@@ -10,6 +10,7 @@
 
 #include "TimeSeriesManager.h"
 #include "Logger.h"
+#include "GSPy_PyUtil.h"
 #include <vector>
 #include <sstream>
 #include <string>
@@ -78,12 +79,12 @@ PyObject* MarshalGoldSimTimeSeriesToPython(double*& current_inarg_pointer, const
 }
 
 bool MarshalPythonTimeSeriesToGoldSim(PyObject* py_object, const nlohmann::json& config, double*& current_outarg_pointer, std::string& errorMessage) {
+    // On failure errorMessage describes the problem; the caller adds which output it was.
     try {
         Log("--- GSPy TimeSeriesManager: Marshalling Python Time Series to GoldSim ---");
 
-        if (py_object == nullptr) {
-            errorMessage = "Error: Python returned null object for Time Series output.";
-            LogError(errorMessage);
+        if (py_object == nullptr || py_object == Py_None) {
+            errorMessage = "a time series (a NumPy array, or a dict with \"timestamps\" and \"data\") is needed, but it got None.";
             return false;
         }
 
@@ -119,7 +120,8 @@ bool MarshalPythonTimeSeriesToGoldSim(PyObject* py_object, const nlohmann::json&
         if (PyDict_Check(py_object)) {
             py_timestamps = PyDict_GetItemString(py_object, "timestamps");
             py_data = PyDict_GetItemString(py_object, "data");
-            
+            if (py_timestamps == Py_None) py_timestamps = nullptr;
+
             PyObject* tb_obj = PyDict_GetItemString(py_object, "time_basis");
             if (tb_obj && PyFloat_Check(tb_obj)) time_basis = PyFloat_AsDouble(tb_obj);
             else if (tb_obj && PyLong_Check(tb_obj)) time_basis = static_cast<double>(PyLong_AsLong(tb_obj));
@@ -129,8 +131,7 @@ bool MarshalPythonTimeSeriesToGoldSim(PyObject* py_object, const nlohmann::json&
             else if (dt_obj && PyLong_Check(dt_obj)) data_type = static_cast<double>(PyLong_AsLong(dt_obj));
 
             if (!py_data) {
-                errorMessage = "Error: Python Time Series dictionary is missing 'data' key.";
-                LogError(errorMessage);
+                errorMessage = "the time series dict has no \"data\" key.";
                 return false;
             }
         } else {
@@ -138,50 +139,66 @@ bool MarshalPythonTimeSeriesToGoldSim(PyObject* py_object, const nlohmann::json&
             py_data = py_object;
         }
 
-        // Access Data using standard Python buffer protocol
-        Py_buffer data_view;
-        if (PyObject_GetBuffer(py_data, &data_view, PyBUF_ND | PyBUF_STRIDES) != 0) {
-            PyErr_Clear();
-            if (PyObject_GetBuffer(py_data, &data_view, PyBUF_SIMPLE) != 0) {
-                errorMessage = "Error: Cannot access memory buffer for Time Series 'data'.";
-                LogError(errorMessage);
+        // Data as float64, C order, with the shape "dimensions" implies:
+        // (points,), (rows, points) or (rows, cols, points).
+        gspy::Float64Array data;
+        std::string conv;
+        if (!gspy::ToFloat64Array(py_data, data, conv)) {
+            errorMessage = "time series \"data\" must be numbers, but it " + conv;
+            return false;
+        }
+        std::vector<Py_ssize_t> dims;
+        for (const auto& d : config["dimensions"]) dims.push_back(d.get<Py_ssize_t>());
+        const size_t want_ndim = dims.size() + 1;
+        std::string want_shape = dims.empty() ? std::string("(points,)")
+            : dims.size() == 1 ? "(" + std::to_string(dims[0]) + ", points)"
+            : "(" + std::to_string(dims[0]) + ", " + std::to_string(dims[1]) + ", points)";
+        bool shape_ok = data.shape.size() == want_ndim;
+        for (size_t k = 0; shape_ok && k < dims.size(); ++k) shape_ok = data.shape[k] == dims[k];
+        if (!shape_ok) {
+            errorMessage = "time series \"data\" must have shape " + want_shape + " for \"dimensions\": " + config["dimensions"].dump() +
+                           ", but it has shape " + gspy::ShapeText(data.shape) + ".";
+            return false;
+        }
+        const long long num_time_points = static_cast<long long>(data.shape.back());
+        const long long max_points = config.value("max_points", 1LL);
+        if (num_time_points < 1) {
+            errorMessage = "the time series has no time points.";
+            return false;
+        }
+        if (num_time_points > max_points) {
+            errorMessage = "the time series has " + std::to_string(num_time_points) + " time points, more than \"max_points\": " +
+                           std::to_string(max_points) + ". Raise max_points in the configuration.";
+            return false;
+        }
+        const double num_rows = dims.size() >= 1 ? static_cast<double>(dims[0]) : 0.0;
+        const double num_cols = dims.size() >= 2 ? static_cast<double>(dims[1]) : 0.0;
+
+        // Timestamps: given (one per time point) or generated.
+        gspy::Float64Array ts;
+        std::vector<double> auto_timestamps;
+        const double* ts_src = nullptr;
+        if (py_timestamps) {
+            if (!gspy::ToFloat64Array(py_timestamps, ts, conv)) {
+                errorMessage = "time series \"timestamps\" must be numbers, but it " + conv;
                 return false;
             }
-        }
-
-        int ndim = data_view.ndim;
-        double num_rows = 0.0;
-        double num_cols = 0.0;
-        long long num_time_points = 0;
-
-        if (ndim == 1) {
-            num_rows = 0.0;
-            num_cols = 0.0;
-            num_time_points = data_view.shape ? data_view.shape[0] : (data_view.len / sizeof(double));
-        } else if (ndim == 2) {
-            num_rows = static_cast<double>(data_view.shape[0]);
-            num_cols = 0.0;
-            num_time_points = data_view.shape[1];
-        } else if (ndim == 3) {
-            num_rows = static_cast<double>(data_view.shape[0]);
-            num_cols = static_cast<double>(data_view.shape[1]);
-            num_time_points = data_view.shape[2];
+            if (ts.size != num_time_points) {
+                errorMessage = "time series \"timestamps\" has " + std::to_string(ts.size) + " values but \"data\" has " +
+                               std::to_string(num_time_points) + " time points.";
+                return false;
+            }
+            ts_src = ts.data();
         } else {
-            num_time_points = data_view.len / sizeof(double);
-        }
-
-        LogDebug("  Python->GoldSim: Array ndim = " + std::to_string(ndim) + ", num_rows = " + std::to_string(num_rows) + ", num_cols = " + std::to_string(num_cols) + ", num_pts = " + std::to_string(num_time_points));
-
-        // Generate calendar Julian date timestamps (25569.0 * 86400.0 = Jan 1, 1970 in seconds) or elapsed days if not provided
-        std::vector<double> auto_timestamps;
-        if (!py_timestamps) {
-            auto_timestamps.resize(num_time_points);
+            auto_timestamps.resize(static_cast<size_t>(num_time_points));
             double base_time = (time_basis == 1.0) ? (25569.0 * 86400.0) : 0.0;
             double step = (time_basis == 1.0) ? 86400.0 : 1.0;
             for (long long i = 0; i < num_time_points; ++i) {
-                auto_timestamps[i] = base_time + static_cast<double>(i) * step;
+                auto_timestamps[static_cast<size_t>(i)] = base_time + static_cast<double>(i) * step;
             }
+            ts_src = auto_timestamps.data();
         }
+        LogDebug("  Python->GoldSim: data shape " + gspy::ShapeText(data.shape) + ", " + std::to_string(num_time_points) + " points.");
 
         // Write Header
         *current_outarg_pointer++ = 20.0;         // ts_id
@@ -193,33 +210,12 @@ bool MarshalPythonTimeSeriesToGoldSim(PyObject* py_object, const nlohmann::json&
         *current_outarg_pointer++ = 1.0;          // num_series
 
         // Write Timestamps
-        double first_ts = 0.0, last_ts = 0.0;
-        if (py_timestamps) {
-            Py_buffer ts_view;
-            if (PyObject_GetBuffer(py_timestamps, &ts_view, PyBUF_SIMPLE) != 0) {
-                PyBuffer_Release(&data_view);
-                errorMessage = "Error: Cannot access memory buffer for Time Series 'timestamps'.";
-                LogError(errorMessage);
-                return false;
-            }
-            long long ts_count = ts_view.len / sizeof(double);
-            *current_outarg_pointer++ = static_cast<double>(ts_count);
-            double* ts_src = static_cast<double*>(ts_view.buf);
-            first_ts = ts_src[0];
-            last_ts = ts_src[ts_count - 1];
-            memcpy(current_outarg_pointer, ts_view.buf, ts_view.len);
-            current_outarg_pointer += ts_count;
-            PyBuffer_Release(&ts_view);
-            LogInfo("  Python->GoldSim: Successfully wrote " + std::to_string(ts_count) + " timestamps (Start=" + std::to_string(first_ts) + ", End=" + std::to_string(last_ts) + ").");
-        } else {
-            long long ts_count = static_cast<long long>(auto_timestamps.size());
-            *current_outarg_pointer++ = static_cast<double>(ts_count);
-            first_ts = auto_timestamps[0];
-            last_ts = auto_timestamps[ts_count - 1];
-            memcpy(current_outarg_pointer, auto_timestamps.data(), ts_count * sizeof(double));
-            current_outarg_pointer += ts_count;
-            LogInfo("  Python->GoldSim: Successfully wrote " + std::to_string(ts_count) + " calendar timestamps (Start=" + std::to_string(first_ts) + ", End=" + std::to_string(last_ts) + ").");
-        }
+        *current_outarg_pointer++ = static_cast<double>(num_time_points);
+        memcpy(current_outarg_pointer, ts_src, static_cast<size_t>(num_time_points) * sizeof(double));
+        current_outarg_pointer += num_time_points;
+        const double first_ts = ts_src[0];
+        const double last_ts = ts_src[num_time_points - 1];
+        LogInfo("  Python->GoldSim: wrote " + std::to_string(num_time_points) + " timestamps (Start=" + std::to_string(first_ts) + ", End=" + std::to_string(last_ts) + ").");
 
         // Proactive warning: Check if user passed calendar timestamps in days instead of seconds
         if (time_basis == 1.0 && last_ts > 0.0 && last_ts < 1000000.0) {
@@ -233,35 +229,14 @@ bool MarshalPythonTimeSeriesToGoldSim(PyObject* py_object, const nlohmann::json&
         }
 
         // Write Data
-        long long total_data_doubles = data_view.len / sizeof(double);
-        double* data_src = static_cast<double*>(data_view.buf);
-        memcpy(current_outarg_pointer, data_view.buf, data_view.len);
-        current_outarg_pointer += total_data_doubles;
+        memcpy(current_outarg_pointer, data.data(), static_cast<size_t>(data.size) * sizeof(double));
+        current_outarg_pointer += data.size;
 
-        // Log visual sample of data written
-        if (num_rows >= 4 && num_time_points >= 250) {
-            long long row3_offset = 3 * num_time_points;
-            std::stringstream ss;
-            ss << "  Data Sample [Catchment 3 / GH_ER1]: Day 0=" << data_src[row3_offset]
-               << ", Day 150=" << data_src[row3_offset + 150]
-               << ", Day 243=" << data_src[row3_offset + 243]
-               << ", Day 47481=" << data_src[row3_offset + num_time_points - 1];
-            LogInfo(ss.str());
-        }
-
-        PyBuffer_Release(&data_view);
-
-        LogInfo("  Python->GoldSim: Successfully wrote " + std::to_string(total_data_doubles) + " data values to GoldSim (data_type=" + std::to_string(data_type) + ", time_basis=" + std::to_string(time_basis) + ").");
+        LogInfo("  Python->GoldSim: wrote " + std::to_string(data.size) + " data values to GoldSim (data_type=" + std::to_string(data_type) + ", time_basis=" + std::to_string(time_basis) + ").");
         return true;
     }
     catch (const std::exception& ex) {
-        errorMessage = std::string("C++ Exception in TimeSeries marshalling: ") + ex.what();
-        LogError(errorMessage);
-        return false;
-    }
-    catch (...) {
-        errorMessage = "Unknown critical exception in TimeSeries marshalling.";
-        LogError(errorMessage);
+        errorMessage = std::string("unexpected error while reading the time series: ") + ex.what();
         return false;
     }
 }

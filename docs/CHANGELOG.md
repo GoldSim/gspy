@@ -2,6 +2,48 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.9.2] - 2026-12-02
+
+### Fixed
+- **Returned values are checked before they reach GoldSim.** In 1.9.1:
+  - `None` or a list for a scalar or vector became `-1`;
+  - an array shorter than `dimensions`, or an integer array, was copied byte for byte, so GoldSim received stray memory or meaningless numbers;
+  - returning more values than outputs gave a cryptic `json.exception.type_error.305`.
+
+  Now the count must match `outputs`, and each value must convert to float64 numbers of the configured shape. Length-1 axes are ignored, so `(3, 1)` fits `[3]`. A mismatch stops the run with a message naming the output. Integer arrays and lists are converted correctly.
+- **Time series outputs:**
+  - `data` must have shape `(points,)`, `(rows, points)` or `(rows, cols, points)` to match `dimensions`;
+  - the number of points must not exceed `max_points`;
+  - `timestamps` must have one value per point.
+
+  Previously the buffer was copied unchecked and could overrun the space GoldSim reserved. Removed a leftover debug log line that read fixed offsets of the data.
+- **Lookup table outputs:**
+  - `data` must match the label sizes;
+  - the table must fit in `max_elements`;
+  - failures that used to return no message now do.
+
+  Also fixed reference leaks on error paths.
+- **Python tracebacks are logged.** Errors were printed with `PyErr_Print()` to a stderr that does not exist when GoldSim runs the DLL, so "see log for details" pointed to nothing. Tracebacks now go to `gspy_log.txt`. GoldSim shows the exception and line, e.g. `ZeroDivisionError: division by zero (model.py, line 12)`. This applies to script load failures, uncaught exceptions in the function, and NumPy import failures.
+- **Start-up retries:** after a failed start (e.g. a missing function), the next call reported a false "NumPy failed" error because a Python exception was left pending. Exceptions are now always cleared. NumPy is initialized once, and the start-up error is repeated on later calls.
+- **Message buffer for GoldSim:** the status `-1` message is now kept in a separately allocated page in both DLLs, instead of a static array in the DLL image. With a static array, GoldSim's DLLServer64 crashed (access violation in its `strlen`) for some builds, and GoldSim showed only "An exception was caught during the function-list update".
+
+### Added
+- **Configuration checks at start-up**, each with a message naming the file, item and problem:
+  - `python_path` and `script_path` must be present;
+  - `script_path` must be a file name in the DLL's folder;
+  - `inputs` and `outputs` must be lists;
+  - each `type` must be one of scalar / vector / matrix / timeseries / table (tables are outputs only);
+  - `dimensions` must agree with the type;
+  - time series outputs need `max_points`, and table outputs need `max_elements`.
+- `function_name` defaults to `process_data` when omitted (as documented). Types are case-insensitive.
+- `tests/error_scenarios.ps1`: calls the built DLLs the way GoldSim does, with Python removed from `PATH`, for 21 working and broken configurations, and checks each result or message.
+
+### Changed
+- The bridge no longer shows `MessageBoxA` pop-ups for a missing or mismatched Python. These blocked GoldSim's DLL server and unattended runs; the problem is now reported in GoldSim's error dialog.
+- Configurations that worked in 1.9.1 keep working. Two kinds of model that "worked" by accident now stop with a message:
+  - models returning wrongly shaped or non-numeric values;
+  - time series / table outputs without `max_points` / `max_elements` (previously defaulted to 1).
+
 ## [1.9.1] - 2026-12-02
 
 ### Fixed

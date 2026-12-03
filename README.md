@@ -1,8 +1,16 @@
-# GSPy: The GoldSim-Python Bridge (v1.9.1)
+# GSPy: The GoldSim-Python Bridge (v1.9.2)
 
 **GSPy** is a high-performance 64-bit C++ bridge connecting **GoldSim** simulation models with **Python**.
 
 ---
+
+## New in v1.9.2
+
+* **No more silent wrong results**: every value a script returns is checked against `gspy.json`. A wrong count, `None`, text, or an array of the wrong size or shape now stops the run with a message naming the output, e.g. `process_data() output 1 ("v"): shape (3,) (3 values) is needed, as in "dimensions", but it got shape (1,) (1 value).` In 1.9.1 such values reached GoldSim as `-1` or as stray memory. Integer arrays and plain lists are now converted correctly.
+* **Python errors explained in GoldSim**: syntax errors, missing packages and uncaught exceptions show the actual Python error and line in GoldSim's dialog, e.g. `Could not load the Python script 'model.py': ModuleNotFoundError: No module named 'scipy' (model.py, line 3)`. The full traceback is written to `gspy_log.txt` (in 1.9.1 it was lost).
+* **Configuration checked at start-up**: missing keys, unknown `type` values (e.g. `"scaler"`), bad `dimensions`, a missing script, and time series or table outputs without `max_points` / `max_elements` are reported by name.
+* **Time series and lookup table outputs are bounds-checked** against `max_points` / `max_elements`, instead of writing past the space GoldSim reserved.
+* **No pop-up message boxes**: Python setup problems are reported in GoldSim's dialog, so unattended runs cannot hang.
 
 ## New in v1.9.1
 

@@ -1,6 +1,6 @@
 # GSPy: The GoldSim-Python Bridge
 
-**Current Version: 1.9.1** | [Changelog](CHANGELOG.md)
+**Current Version: 1.9.2** | [Changelog](CHANGELOG.md)
 
 GSPy is a C++ bridge that allows GoldSim models to call external Python scripts. It acts as a shim DLL for GoldSim's `External` element, enabling users to leverage the capabilities of the Python ecosystem directly within their dynamic simulations.
 
@@ -132,7 +132,7 @@ Python does **not** need to be on the system `PATH`, and no Visual C++ redistrib
 Keep the folder layout of the release and point `python_path` at `python_runtime/` with a relative path:
 
 ```
-GSPy_v1.9.1/
+GSPy_v1.9.2/
 ├── python_runtime/            # portable Python 3.14 + NumPy
 └── examples/
     └── 01_simple_scalar/
@@ -178,14 +178,22 @@ GSPy reports problems in GoldSim's error dialog where it can, and always in the 
     * NumPy is missing from the Python in `python_path`, or that Python's version does not match the `gspy_core.dll` build. Install NumPy for that Python (`<python_path>\python.exe -m pip install numpy`).
 5.  **GSPy log error: `Failed to load Python script...` or `Cannot find function...`**
     * Check `script_path` and `function_name` in the JSON, and that the script has no syntax errors (run it with the same Python to see).
-6.  **GoldSim: "The DLL reported an error, but did not provide any further information..."**
+6.  **"Could not load the Python script ...: SyntaxError / ModuleNotFoundError ..."**
+    * The script has a syntax error (the message gives the file and line), or imports a package that is not installed in the Python in `python_path`. Install it with `<python_path>\python.exe -m pip install <package>`.
+7.  **"Python error in process_data(): ..."**
+    * The function raised an exception that it did not handle. The message gives the error and line; the full traceback is in `gspy_log.txt`. Use `gspy.error()` for errors you raise on purpose.
+8.  **"process_data() returned N values, but gspy.json lists M outputs" / "output N (...): ... is needed, but it got ..."**
+    * What the function returned does not match `outputs` in the JSON: the count, a value that is not a number (e.g. `None`), or an array whose shape differs from `dimensions`. Return a tuple with one entry per output, in order.
+9.  **"gspy.json: ..."**
+    * A problem in the configuration file, such as a missing key or an unknown `type`; the message names it.
+10. **GoldSim: "The DLL reported an error, but did not provide any further information..."**
     * Make sure **Run in separate process** is on in the External element, then check `gspy_log.txt`.
 
 -----
 
 ## Downloading GSPy
 
-GSPy releases are distributed as `.zip` files. Download the latest from the [Releases page](https://github.com/jlillywh/gspy/releases) (Assets → `gspy_v1.9.1_portable.zip`) and extract it.
+GSPy releases are distributed as `.zip` files. Download the latest from the [Releases page](https://github.com/jlillywh/gspy/releases) (Assets → `gspy_v1.9.2_portable.zip`) and extract it.
 
 The release package includes:
 - `gspy.dll` (loader) and `gspy_core.dll` (bridge, built for Python 3.14, 64-bit), copied into each example folder
@@ -240,7 +248,7 @@ This guide will run a simple "scalar in, scalar out" test with the bundled Pytho
 
 ### 1\. Create a Project Folder
 
-Create a new folder **inside the extracted release folder**, next to `python_runtime/` (for example `GSPy_v1.9.1/scalar_test/`).
+Create a new folder **inside the extracted release folder**, next to `python_runtime/` (for example `GSPy_v1.9.2/scalar_test/`).
 
 ### 2\. Prepare the GSPy Files
 
@@ -465,7 +473,7 @@ Each GSPy run automatically creates a log file with a clean header:
 ```
 ========================================
 GSPy: The GoldSim-Python Bridge
-Version: 1.9.1
+Version: 1.9.2
 ========================================
 2025-11-07 20:14:50 - INFO: Starting scalar calculation
 2025-11-07 20:14:50 - INFO: Calculation complete, result: 50.0

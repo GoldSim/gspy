@@ -26,7 +26,13 @@ typedef void (*GSPyFunc)(int, int*, double*, double*);
 typedef void (*SetConfigFunc)(const char*);
 
 static GSPyFunc g_core = nullptr;
-static char g_error[1024];
+
+// Message buffer for GoldSim: a page outside this DLL's image (see GSPy_Error.cpp for why).
+static char* ErrorBuffer() {
+    static char* buffer = static_cast<char*>(VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+    static char fallback[1024];
+    return buffer ? buffer : fallback;
+}
 
 static fs::path ThisModulePath() {
     HMODULE hm = NULL;
@@ -38,9 +44,10 @@ static fs::path ThisModulePath() {
 }
 
 static void Fail(const std::string& message, int* status, double* outargs) {
-    strncpy_s(g_error, sizeof(g_error), ("GSPy loader: " + message).c_str(), _TRUNCATE);
+    char* buffer = ErrorBuffer();
+    strncpy_s(buffer, 1024, ("GSPy loader: " + message).c_str(), _TRUNCATE);
     if (outargs != nullptr) {
-        const char* p = g_error;
+        const char* p = buffer;
         memcpy(&outargs[0], &p, sizeof(const char*));
     }
     *status = -1;  // XF_FAILURE_WITH_MSG: GoldSim shows the string outargs[0] points to
