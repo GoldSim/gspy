@@ -77,7 +77,7 @@ For feature requests, please provide:
 - Add appropriate logging statements
 - Document complex algorithms, especially data marshalling logic
 - Maintain memory safety practices
-- Support the stateless operation principle
+- Keep per-call work light: the Python interpreter and the loaded script stay in memory across calls and realizations, so state must be initialised or reset deliberately
 
 **Python Code**:
 - Follow PEP 8 style guidelines
@@ -133,7 +133,7 @@ Documentation improvements are always welcome:
 New examples are valuable contributions and should demonstrate real-world usage:
 
 1. **Example Requirements**:
-   - Include all three components: renamed DLL, matching JSON config, and Python script
+   - Include the GoldSim model, `gspy.json` (with `"python_path": "../../python_runtime"`) and the Python script; the release script adds `gspy.dll` and `gspy_core.dll`
    - Solve a real-world problem
    - Include comprehensive documentation
    - Follow the standard function signature and return patterns

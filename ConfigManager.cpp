@@ -34,7 +34,18 @@ std::string GetBaseDirectory() {
     return ".";
 }
 
+// Set by the gspy.dll loader (GSPy_SetConfigPath) so that the core DLL reads the JSON that
+// belongs to the loader's name (e.g. MyCalc.dll -> MyCalc.json) rather than its own.
+static std::string g_config_path_override;
+
+void SetConfigFilenameOverride(const std::string& path) {
+    g_config_path_override = path;
+}
+
 std::string GetConfigFilename() {
+    if (!g_config_path_override.empty()) {
+        return g_config_path_override;
+    }
     std::string exact_json = get_base_path_without_extension() + ".json";
     std::ifstream f(exact_json);
     if (f.good()) {

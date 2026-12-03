@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.9.1] - 2026-12-02
+
+### Fixed
+- **Zero-install now works without Python on `PATH`.** In 1.9.0 the bridge DLL imported `python314.dll` directly, and Windows resolves that import (from the application folder, system folders and `PATH`) before any GSPy code can read `python_path`. The bundled `python_runtime/` was therefore only used on PCs where Python 3.14 was already on `PATH`; elsewhere GoldSim could not load the DLL. See *Loader* below.
+- **Release binaries are built from the published source.** The `gspy.dll` in the 1.9.0 release zip was not a build of the 1.9.0 source (it used the NumPy 1.x C-API and a different C runtime), and with it `gspy.error()` messages reached GoldSim only as "Unknown exception!". The 1.9.1 zip is produced by `tools/make_release.ps1`, and `gspy.error()` messages appear in GoldSim's dialog as intended.
+- **No Visual C++ redistributable needed.** Both DLLs link the C++ runtime statically and use the Universal CRT that is part of Windows 10/11 (the "hybrid CRT": `/MT` with `/NODEFAULTLIB:libucrt.lib ucrt.lib`). The 1.9.0 DLL needed `MSVCP140.dll`, which the bundled runtime does not include. A fully static `/MT` build was tried and rejected: GoldSim's DLLServer could then no longer display status `-1` messages.
+- The scripts of examples 01, 02, 04 and 05 pointed `python_path` to `../../../python_runtime`, one level above the release folder; they now use `../../python_runtime` like example 03.
+- The script's folder (the DLL's folder) is added to `sys.path`, so the script is found when GoldSim's working directory is elsewhere (as it is with *Run in separate process*). Fixed reference counting when adding entries to `sys.path`.
+
+### Added
+- **Loader (`gspy.dll`):** a new project, `Loader/GSPyLoader.vcxproj`, built with the solution. It imports only `KERNEL32.dll` and the Universal CRT. On the first call it:
+  1. finds its configuration (`<its own name>.json`, else `gspy.json`, in its folder);
+  2. resolves `python_path` (relative to its folder);
+  3. loads `gspy_core.dll` from its folder, with `python_path` added to the DLL search path for that load only;
+  4. forwards every `GSPy()` call to it.
+- Setup problems are returned to GoldSim as messages (status `-1`), e.g. `GSPy loader: python_path folder not found: <full path> (set in <json>)`, instead of a load failure with no explanation.
+- **`core_dll`** (optional) in the JSON names the bridge DLL the loader loads; the default is `gspy_core.dll`.
+- **`GSPy_SetConfigPath`** export in the bridge, so the bridge reads the same configuration file the loader found (needed when the loader is renamed, e.g. `pump.dll` + `pump.json`).
+- **`tools/make_release.ps1`:** builds the solution and assembles `dist/gspy_v<version>_portable.zip` (python_runtime, examples with both DLLs, docs).
+
+### Changed
+- The release ships two DLLs per model folder: `gspy.dll` (loader, the file the External element points to) and `gspy_core.dll` (the bridge, `GSPy_Release_314.dll` renamed).
+- The 1.9.0 zip's stray `gspy.dll`/`gspy.json` at the top level and `examples/05_time_series/GSPy_Plus_314.dll` are no longer shipped; a generated `GoldSim Run Log.txt` was removed from `examples/02_lookup_tables`.
+- `GSPy.vcxproj` no longer imports `python_314.props` unconditionally for Release|x64 (it was imported twice, and it also applied to `PYTHON_VERSION=311` builds).
+- Documentation updated for the loader and the bundled runtime; removed the instructions to add Python to `PATH` and the statement that error messages cannot appear in GoldSim's dialog.
+
+### Compatibility
+- Python scripts and `gspy.json` files are unchanged.
+- To upgrade a model folder, replace `gspy.dll` with the 1.9.1 `gspy.dll` and add `gspy_core.dll` beside it. For a renamed DLL (e.g. `GSPy_314.dll` + `GSPy_314.json`), copy the 1.9.1 `gspy.dll` to `GSPy_314.dll` and add `gspy_core.dll`.
+- The bridge still works on its own, as in 1.9.0, when its Python is on `PATH`: rename `gspy_core.dll` to your DLL name and it reads `<name>.json`.
+
 ## [1.9.0] - 2026-09-01
 
 ### Added

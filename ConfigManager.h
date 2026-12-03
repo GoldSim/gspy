@@ -7,6 +7,9 @@ std::string GetBaseDirectory();
 // Gets the config filename (e.g., gspy.json)
 std::string GetConfigFilename();
 
+// Use this config file instead of the DLL-name / gspy.json lookup (set by the gspy.dll loader)
+void SetConfigFilenameOverride(const std::string& path);
+
 // Gets the log filename (e.g., gspy_log.txt)
 std::string GetLogFilename();
 

@@ -190,7 +190,13 @@ static bool add_script_path_to_sys() {
     if (!sys) return false;
     PyObject* path = PyObject_GetAttrString(sys, "path");
     if (!path) { Py_DECREF(sys); return false; }
-    PyList_Append(path, PyUnicode_FromString("."));
+    // The current directory (as before) and the DLL's own folder: GoldSim usually runs in the
+    // model folder, but the script must not depend on the process's current directory.
+    PyObject* dot = PyUnicode_FromString(".");
+    if (dot) { PyList_Append(path, dot); Py_DECREF(dot); }
+    std::string base_dir = GetBaseDirectory();
+    PyObject* dll_dir = PyUnicode_DecodeMBCS(base_dir.c_str(), static_cast<Py_ssize_t>(base_dir.size()), "replace");
+    if (dll_dir) { PyList_Append(path, dll_dir); Py_DECREF(dll_dir); }
     Py_DECREF(path);
     Py_DECREF(sys);
     return true;

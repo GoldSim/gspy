@@ -1,6 +1,6 @@
 # GSPy: The GoldSim-Python Bridge
 
-**Current Version: 1.8.9** | [Changelog](CHANGELOG.md)
+**Current Version: 1.9.1** | [Changelog](CHANGELOG.md)
 
 GSPy is a C++ bridge that allows GoldSim models to call external Python scripts. It acts as a shim DLL for GoldSim's `External` element, enabling users to leverage the capabilities of the Python ecosystem directly within their dynamic simulations.
 
@@ -14,10 +14,8 @@ GSPy is a C++ bridge that allows GoldSim models to call external Python scripts.
   - [How It Works](#how-it-works)
   - [Prerequisites](#prerequisites)
   - [Python Setup \& Troubleshooting](#python-setup--troubleshooting)
-    - [**Requirement 1: Add Python to System PATH**](#requirement-1-add-python-to-system-path)
-    - [**Requirement 2: Configure `python_path` in JSON**](#requirement-2-configure-python_path-in-json)
-    - [Verifying Your Python Setup](#verifying-your-python-setup)
-    - [Installation Tips for Windows Users](#installation-tips-for-windows-users)
+    - [Option A: The Bundled Python (nothing to install)](#option-a-the-bundled-python-nothing-to-install)
+    - [Option B: Your Own Python Installation](#option-b-your-own-python-installation)
     - [Troubleshooting Common Errors](#troubleshooting-common-errors)
   - [Downloading GSPy](#downloading-gspy)
   - [Quick Start Guide](#quick-start-guide)
@@ -68,167 +66,131 @@ GSPy is a C++ bridge that allows GoldSim models to call external Python scripts.
   * **Error Handling:** Two-tier error handling system:
       * Graceful degradation for recoverable errors (log and continue)
       * Fatal error signaling with `gspy.error()` to stop simulations when results would be invalid
+  * **Zero-Install Deployment:** The release bundles a portable Python 3.14 with NumPy. A model folder can be copied to a PC with no Python and run as is.
+  * **Errors in GoldSim's Dialog:** `gspy.error()` messages, and configuration problems such as a wrong `python_path`, appear in GoldSim's error dialog.
   * **Enhanced Diagnostic Logging:** Configurable logging system with automatic log file headers, thread-safe operations, and seamless Python integration.
 
 -----
 
 ## How It Works
 
-GSPy uses a modular, three-part architecture. The DLL acts as an interpreter and data marshaller between the two environments. A naming convention ensures that the correct DLL is always linked to the correct configuration file.
+GSPy is made of two DLLs, a JSON configuration file and your Python script:
 
 ```mermaid
 graph LR
     subgraph GoldSim_Environment [GoldSim Environment]
         GSM["GoldSim Model<br/>(*.gsm)"]
     end
-    
-    subgraph Interface_Layer [Interface Layer]
-        DLL["GSPy DLL<br/>(e.g., my_calc.dll)"]
+
+    subgraph Interface_Layer [GSPy]
+        DLL["gspy.dll<br/>(loader)"]
+        CORE["gspy_core.dll<br/>(bridge)"]
     end
-    
+
     subgraph Python_Logic [Python Logic]
-        JSON["Config File<br/>(my_calc.json)"]
+        JSON["gspy.json"]
         PY["Python Script<br/>(*.py)"]
+        RT["Python runtime<br/>(python_path)"]
     end
-    
-    %% Connections
+
     GSM <==>|"External Element Calls"| DLL
-    DLL <-->|"Loads Config"| JSON
-    DLL <-->|"Executes"| PY
-    
-    %% Styling
+    DLL -->|"Reads python_path"| JSON
+    DLL <-->|"Loads and forwards calls"| CORE
+    CORE -->|"Embeds"| RT
+    CORE <-->|"Executes"| PY
+
     style GSM fill:#f9f,stroke:#333,stroke-width:2px
     style DLL fill:#69f,stroke:#333,stroke-width:2px
+    style CORE fill:#69f,stroke:#333,stroke-width:1px
     style PY fill:#dfd,stroke:#333,stroke-width:1px
     style JSON fill:#fff,stroke:#333,stroke-dasharray: 5 5
 ```
 
-GSPy links three files together: the DLL, the JSON configuration, and the Python script.
-
-**The DLL and JSON file names MUST Match:** The GSPy DLL and its JSON configuration file must have the exact same name and be in the same directory. The DLL looks for a .json file with its own name.
-
-Correct: GSPy_Model.dll and GSPy_Model.json
-
-Incorrect: GSPy_Model.dll and config.json
-
-The JSON points to the Python Script: The "script_path" field inside the JSON file tells the DLL which Python script to execute. The Python script can be named anything and be located anywhere, as long as the path is correct.
+* **`gspy.dll`** is the file the GoldSim External element points to. It is a small loader with no Python dependency. On the first call it reads `python_path` from the configuration file, loads `gspy_core.dll` using the Python DLL found in that folder, and then forwards every call to it. Because of this, Python does not need to be installed or on the system `PATH`.
+* **`gspy_core.dll`** is the bridge itself: it embeds Python, converts GoldSim data to NumPy arrays and back, and calls your function. It must be in the same folder as `gspy.dll`.
+* **The configuration file** is `<DLL name>.json` if it exists, otherwise `gspy.json`, in the DLL's folder. So `gspy.dll` uses `gspy.json`, and if you rename the loader to `my_calc.dll` (useful when one folder holds several External elements), it uses `my_calc.json`. All of them can share one `gspy_core.dll`.
+* **`python_path`** in the JSON is the Python to use. A relative path (such as `../../python_runtime`) is resolved against the DLL's folder, so a model folder can be moved or zipped with its Python.
+* **`script_path`** is the file name of the Python script (e.g. `my_model.py`). GSPy imports it as a module, so it must be in the DLL's folder; it can import other modules from that folder.
 
 -----
 
 ## Prerequisites
 
-To use the pre-compiled GSPy DLLs (v1.8.0+), you will need:
+1.  **GoldSim 15 or later.** GSPy is 64-bit, so in the External element turn on **Run in separate process**.
+2.  **Python, one of:**
+    * **The bundled runtime (recommended):** the release zip contains `python_runtime/`, a portable Python 3.14 (64-bit) with NumPy. Nothing has to be installed.
+    * **Your own 64-bit Python 3.14 or 3.11** with NumPy installed, matching the `gspy_core.dll` you use (the release ships the 3.14 build; build from source for 3.11).
 
-1.  **GoldSim 15+** (The provided DLLs are 64-bit).
-2.  A **64-bit** installation of **Python 3.11** OR **Python 3.14**.
-    * GSPy v1.8.0+ specifically requires one of these two versions due to changes in the Python C-API and the way the DLLs are compiled. Ensure you have the correct 64-bit installer from [python.org](https://www.python.org/).
-    * You must install the Python version matching the GSPy DLL you intend to use (e.g., `GSPy_Release_py311.dll` requires Python 3.11).
-3.  The **NumPy** and **SciPy** Python packages installed *for the specific Python version you are using*.
-    * **NumPy** is required for basic GSPy operation (handling arrays).
-    * **SciPy** is required for advanced numerical methods like implicit equation solving (used in some examples posted on our website) and other scientific computing tasks. It is recommended for broader GSPy usage.
-    * After installing Python, open a command prompt and run the appropriate command:
-        * For Python 3.11: `py -3.11 -m pip install numpy scipy`
-        * For Python 3.14: `py -3.14 -m pip install numpy scipy`
-4.  **Python Directory Added to System PATH:**
-    * The installation directory of your chosen Python version (e.g., `C:\...\Python314`) **must** be added to your Windows system `PATH` environment variable.
-    * **Reason:** This is required so that Windows can find the necessary Python runtime DLL (e.g., `python311.dll`) when GoldSim initially tries to load the `GSPy_*.dll`. See "Method 2" below for instructions.
-5.  **JSON `python_path` Configured:**
-    * You must configure the `python_path` setting inside the `GSPy_*.json` configuration file to point to the *exact* installation directory of the required Python version.
-    * **Reason:** This path is used by the GSPy C++ code at runtime to initialize the correct embedded Python interpreter. See "Method 1" below for instructions.
+Python does **not** need to be on the system `PATH`, and no Visual C++ redistributable is needed.
 
 -----
 
 ## Python Setup & Troubleshooting
 
-Correctly configuring Python paths is essential for GSPy to function. There are two critical path settings: the **System PATH** (for Windows to load the DLL) and the **JSON `python_path`** (for GSPy to initialize Python).
+### Option A: The Bundled Python (nothing to install)
 
-### **Requirement 1: Add Python to System PATH**
+Keep the folder layout of the release and point `python_path` at `python_runtime/` with a relative path:
 
-This allows Windows to find the core Python DLL (e.g., `python311.dll`) needed by `GSPy_*.dll` when GoldSim starts. **This is mandatory.**
+```
+GSPy_v1.9.1/
+├── python_runtime/            # portable Python 3.14 + NumPy
+└── examples/
+    └── 01_simple_scalar/
+        ├── Simple DLL Test.gsm
+        ├── gspy.dll
+        ├── gspy_core.dll
+        ├── gspy.json          # "python_path": "../../python_runtime"
+        └── scalar to scalar.py
+```
 
-1.  **Find Python Path:** Locate your Python 3.11 or 3.14 installation directory (e.g., `C:\Users\YourUsername\AppData\Local\Programs\Python\Python311`).
-2.  **Edit System Environment Variables:** Search for "Environment Variables" in the Windows Start Menu and click "Edit the system environment variables".
-3.  Click **"Environment Variables..."**.
-4.  Under **"System variables"**, find and select **"Path"**, then click **"Edit..."**.
-5.  Click **"New"** and add your Python installation directory (e.g., `C:\Users\YourUsername\AppData\Local\Programs\Python\Python314`).
-6.  *(Optional but Recommended)* Click **"New"** again and add the corresponding `Scripts` directory (e.g., `C:\Users\YourUsername\AppData\Local\Programs\Python\Python311\Scripts`).
-7.  Click **"OK"** on all dialogs.
-8.  This may require a system restart for the changes to take effect.
+For your own models, either put the model folder next to the examples, or copy `python_runtime/` next to your model and use `"python_path": "./python_runtime"`. To add packages to the bundled runtime, run `python_runtime\python.exe -m pip install <package>`.
 
-### **Requirement 2: Configure `python_path` in JSON**
+### Option B: Your Own Python Installation
 
-This tells the GSPy C++ code which specific Python interpreter to initialize and use for running your script. **This is mandatory.**
-
-1.  **Open** the `GSPy_*.json` file corresponding to the DLL you are using (e.g., `GSPy_PY311.json`).
-2.  **Edit** the `python_path` value. It must be the full, absolute path to the root directory of the matching Python installation. Use double backslashes (`\\`).
-
+1.  Install **Python 3.14 (64-bit)** from [python.org](https://www.python.org/) and install NumPy (plus any packages your script uses):
+    ```cmd
+    py -3.14 -m pip install numpy
+    ```
+2.  Set `python_path` to the installation folder, with double backslashes:
     ```json
     {
-      "python_path": "C:\\Users\\YourUsername\\AppData\\Local\\Programs\\Python\\Python311",
+      "python_path": "C:\\Users\\YourUsername\\AppData\\Local\\Programs\\Python\\Python314",
       "script_path": "your_script.py",
       "function_name": "process_data",
-      "log_level": 3,
+      "log_level": 2,
       "inputs": [...],
       "outputs": [...]
     }
     ```
-3.  **Save** the JSON file.
-
-### Verifying Your Python Setup
-
-Before using GSPy, verify your installations:
-
-1.  **Open a NEW Command Prompt** (after setting PATH and restarting if necessary).
-2.  **Verify PATH:** Type `where python`. You should see the path to your desired Python version (3.11 or 3.14) listed.
-3.  **Test Correct Python Version:**
-    * If using 3.11: `py -3.11 --version` (Should show 3.11.x)
-    * If using 3.14: `py -3.14 --version` (Should show 3.14.x)
-4.  **Test NumPy/SciPy Installation:**
-    * If using 3.11: `py -3.11 -c "import numpy, scipy; print('NumPy & SciPy for 3.11 OK')"`
-    * If using 3.14: `py -3.14 -c "import numpy, scipy; print('NumPy & SciPy for 3.14 OK')"`
-
-If any command fails, review the installation steps and path settings.
-
-### Installation Tips for Windows Users
-
-* **Use the official Python installer** from [python.org](https://python.org).
-* **Recommended:** Check **"Add python.exe to PATH"** during installation (though verify it adds the correct version if you have multiple installs).
-* **Use Python 3.11 or 3.14 (64-bit)** as required by GSPy v1.8.0+.
-* **Always use 64-bit Python** (required for GSPy DLLs).
+3.  To check the installation: `py -3.14 -c "import numpy, platform; print(numpy.__version__, platform.architecture()[0])"` should print a NumPy version and `64bit`.
 
 ### Troubleshooting Common Errors
 
-1.  **GoldSim Error: "Cannot load DLL..." (No Log File Created)**
-    * **Cause:** Windows cannot find the required `pythonXXX.dll` (e.g., `python311.dll`) dependency for your `GSPy_*.dll`.
-    * **Solution:** Ensure the correct Python installation directory (3.11 or 3.14) is added to your system `PATH` environment variable and that you have restarted GoldSim/your computer. Alternatively, manually copy the required `pythonXXX.dll` from the Python installation folder into the same directory as your `GSPy_*.dll`.
-2.  **GSPy Log Error: `Could not initialize NumPy C-API`**
-    * **Cause:** Usually a mismatch between the Python version GSPy was compiled for and the Python version found/used at runtime, or NumPy not installed correctly for that version.
-    * **Solution:** Verify you are using the correct GSPy DLL (`_py311` or `_py314`) for your installed Python version. Double-check the `python_path` in your JSON file is correct. Ensure NumPy is installed for that specific Python version (`py -X.Y -m pip install numpy`).
-3.  **GSPy Log Error: `Failed to load Python script...` or `Cannot find function...`**
-    * **Cause:** GSPy initialized Python correctly but couldn't find/import your `.py` file or the specified function within it.
-    * **Solution:** Check the `script_path` and `function_name` in your JSON file. Ensure the `.py` file exists at that location and doesn't have syntax errors. Make sure the function name matches exactly.
-4.  **Check JSON `python_path`:** Verify it matches your actual installation directory precisely (use `where python` or `py -X.Y -c "import sys; print(sys.executable)"` to confirm).
-5.  **Verify Python is 64-bit:** Use `py -X.Y -c "import platform; print(platform.architecture())"`. Should show '64bit'.
-6.  **Check file permissions:** Ensure GoldSim/GSPy has permission to read the Python directory and your script file.
-7.  **Restart GoldSim:** Especially after changing environment variables.
+GSPy reports problems in GoldSim's error dialog where it can, and always in the log file (`gspy_log.txt` next to the DLL).
+
+1.  **"GSPy loader: python_path folder not found: ..."**
+    * `python_path` in the JSON does not point to an existing folder. Relative paths are resolved against the folder that holds `gspy.dll`, and the message shows the full path that was tried.
+2.  **"GSPy loader: could not load ...gspy_core.dll (Windows error 126)"**
+    * The folder in `python_path` does not contain the Python DLL that `gspy_core.dll` was built for (`python314.dll` for the release build), or it is a 32-bit Python.
+3.  **"GSPy loader: bridge DLL not found" / "no configuration file"**
+    * Copy `gspy_core.dll` and `gspy.json` (or `<DLL name>.json`) into the same folder as `gspy.dll`.
+4.  **GSPy log error: `Could not initialize NumPy C-API`**
+    * NumPy is missing from the Python in `python_path`, or that Python's version does not match the `gspy_core.dll` build. Install NumPy for that Python (`<python_path>\python.exe -m pip install numpy`).
+5.  **GSPy log error: `Failed to load Python script...` or `Cannot find function...`**
+    * Check `script_path` and `function_name` in the JSON, and that the script has no syntax errors (run it with the same Python to see).
+6.  **GoldSim: "The DLL reported an error, but did not provide any further information..."**
+    * Make sure **Run in separate process** is on in the External element, then check `gspy_log.txt`.
 
 -----
 
 ## Downloading GSPy
 
-GSPy releases are distributed as `.zip` files containing the compiled DLLs and documentation. To download:
-
-1. Visit the [GSPy Releases page](https://github.com/GoldSim/gspy/releases)
-2. Look for the latest release (at the top of the page)
-3. Under "Assets", click on the `.zip` file to download it
-4. Extract the `.zip` file to a folder on your computer
-
-**Direct Download**: [Download Latest Release (v1.8.6)](https://github.com/GoldSim/GSPy/releases/latest/download/GSPy-v1.8.6.zip)
+GSPy releases are distributed as `.zip` files. Download the latest from the [Releases page](https://github.com/jlillywh/gspy/releases) (Assets → `gspy_v1.9.1_portable.zip`) and extract it.
 
 The release package includes:
-- Compiled DLLs for Python 3.11 and 3.14 (64-bit)
-- Complete documentation (README.md)
-- Example files and configurations
+- `gspy.dll` (loader) and `gspy_core.dll` (bridge, built for Python 3.14, 64-bit), copied into each example folder
+- `python_runtime/`: portable Python 3.14 with NumPy
+- The five examples, `gspy.schema.json` and this documentation
 
 -----
 
@@ -266,32 +228,34 @@ Close and reopen Visual Studio for the environment variables to take effect.
 2. Select "Release" and "x64" from the toolbar
 3. Build → Build Solution (or press F7)
 
+This builds both projects: `x64\Release\GSPy_Release_314.dll` (the bridge; rename it to `gspy_core.dll`) and `x64\Release\Loader\gspy.dll` (the loader). `tools\make_release.ps1` builds both and assembles the portable release zip.
+
 For detailed build instructions, see [Developer Documentation](#developer-documentation) below.
 
 -----
 
 ## Quick Start Guide
 
-This guide will run a simple "scalar in, scalar out" test.
+This guide will run a simple "scalar in, scalar out" test with the bundled Python.
 
 ### 1\. Create a Project Folder
 
-Create a new, empty folder on your computer to hold all the files for your test.
+Create a new folder **inside the extracted release folder**, next to `python_runtime/` (for example `GSPy_v1.9.1/scalar_test/`).
 
 ### 2\. Prepare the GSPy Files
 
-Copy the base `GSPy.dll` into your new folder and rename it to **`scalar_test.dll`**.
+Copy **`gspy.dll`** and **`gspy_core.dll`** from any example folder into your new folder.
 
 ### 3\. Create the Configuration File
 
-In the same folder, create a new text file named **`scalar_test.json`** and paste the following content. **Remember to update the `python_path`**. Note the *.json configuration file must have the same name as the DLL.
+In the same folder, create **`gspy.json`** with the following content. `python_path` is relative to the folder that holds `gspy.dll`; to use your own Python instead, give its full path.
 
 ```json
 {
-  "python_path": "C:\\Users\\username\\AppData\\Local\\Programs\\Python\\Python314",
+  "python_path": "../python_runtime",
   "script_path": "scalar_test.py",
   "function_name": "process_data",
-  "log_level": 0,
+  "log_level": 2,
   "inputs": [
     {
       "name": "input_scalar",
@@ -311,7 +275,7 @@ In the same folder, create a new text file named **`scalar_test.json`** and past
 
 ### 4\. Create the Python Script
 
-In the same folder, create a script named **`scalar_test.py`** (the name doesn't need to be the same as the dll or json file) and paste the following content:
+In the same folder, create a script named **`scalar_test.py`** (any name works, as long as `script_path` matches) and paste the following content:
 
 ```python
 import traceback
@@ -325,14 +289,15 @@ def process_data(*args):
     gspy.log("Starting scalar calculation", 2)  # INFO level
     input_scalar = args[0]
     gspy.log(f"Input value: {input_scalar}", 3)  # DEBUG level
-    
+
     result = input_scalar * 10.0
     gspy.log(f"Calculation complete, result: {result}", 2)  # INFO level
-    
+
     # The return value MUST be a tuple
     return (result,)
-  except Exception:
+  except Exception as e:
     gspy.log("Error in calculation: " + traceback.format_exc(), 0)  # ERROR level
+    gspy.error(f"{type(e).__name__}: {e}")  # stop the run and show the message in GoldSim
     return (0.0,)
 ```
 
@@ -340,9 +305,11 @@ def process_data(*args):
 
 1.  Create a new GoldSim model and save it in your project folder.
 2.  Create an `External` element.
-3.  In its properties, set the **DLL Path** to **`scalar_test.dll`** and the Function Name to GSPy.
+3.  In its properties, set the **DLL Path** to **`gspy.dll`**, the Function Name to **`GSPy`**, and turn on **Run in separate process**.
 4.  Go to the **Interface** tab and define **one scalar input** and **one scalar output**.
 5.  Run the model. The result should be 10 times the input.
+
+To use several External elements in one folder, give each its own copy of the loader and configuration (for example `pump.dll` + `pump.json`, `tank.dll` + `tank.json`); they share `gspy_core.dll`.
 
 -----
 
@@ -350,8 +317,9 @@ def process_data(*args):
 
 ### Configuration (`.json`) File Details
 
-  * **`python_path`**: Full path to your Python installation directory.
-  * **`script_path`**: The name of your Python script.
+  * **`python_path`**: The Python folder: the bundled `python_runtime` or your installation. Relative paths are resolved against the DLL's folder.
+  * **`script_path`**: The file name of your Python script, in the same folder as the DLL (it is imported as a module, so no subfolders).
+  * **`core_dll`** (Optional): File name of the bridge DLL the loader loads. Default `gspy_core.dll`.
   * **`function_name`**: The function in your script that GSPy will call (default: "process_data")
   * **`inputs` / `outputs`**: Lists of data objects. **The order must match the order in the GoldSim Interface tab.**
       * **`name`**: A descriptive name for your reference.
@@ -467,27 +435,15 @@ def process_data(*args):
 
 **What happens:**
 - Simulation stops immediately
-- GoldSim shows: "Error in external function. Return code 1."
-- Detailed error message and full Python traceback written to log file
-- **Note:** Due to 32-bit GoldSim / 64-bit DLL architecture, error messages appear in the log file rather than GoldSim dialogs
+- GoldSim's error dialog shows your message, e.g. `DLL returned the following error message during call XF_CALCULATION: 'GSPy Error: Critical error: ...'`
+- The full Python traceback (from `gspy.log`) is in `gspy_log.txt`
 
 **Comparison:**
 
 | Approach | Function | Simulation | Error Details |
 |----------|----------|------------|---------------|
 | Graceful Degradation | `gspy.log()` only | Continues | Log file |
-| Fatal Error | `gspy.error()` | **Stops** | Log file |
-
-**When you see "Error in external function. Return code 1." in GoldSim:**
-
-This means your Python code called `gspy.error()` to stop the simulation. To find out why:
-
-1. **Open the log file** - Located in the same directory as your .gsm file
-2. **Look for ERROR entries** - Scroll to the bottom or search for "ERROR:"
-3. **Read the details** - You'll find:
-   - Your custom error message from `gspy.error()`
-   - Full Python traceback showing exactly where the error occurred
-   - Any additional context from `gspy.log()` calls
+| Fatal Error | `gspy.error()` | **Stops** | GoldSim dialog + log file |
 
 **Example log output:**
 ```
@@ -500,10 +456,7 @@ ValueError: Input value must be non-negative, got -0.45
 2025-11-18 11:51:11 - ERROR: Fatal error to report to GoldSim: GSPy Error: Invalid input...
 ```
 
-**Why not show the error in GoldSim's dialog?**  
-GoldSim is 32-bit and GSPy is 64-bit, so they run in separate processes and cannot share memory. This is by design to support modern Python versions (3.11+). The log file is the authoritative source for debugging.
-
-**See also:** [Error Handling Best Practices](Error_Handling_Best_Practices.md) | [Quick Reference](Error_Handling_Quick_Reference.md) | [Using gspy.error()](Using_gspy_error.md)
+See [`examples/04_error_handling`](../examples/04_error_handling) for a working model.
 
 #### Log File Format
 
@@ -512,7 +465,7 @@ Each GSPy run automatically creates a log file with a clean header:
 ```
 ========================================
 GSPy: The GoldSim-Python Bridge
-Version: 1.8.6
+Version: 1.9.1
 ========================================
 2025-11-07 20:14:50 - INFO: Starting scalar calculation
 2025-11-07 20:14:50 - INFO: Calculation complete, result: 50.0
@@ -1100,7 +1053,7 @@ GSPy now supports building against multiple Python versions (3.11 and 3.14) usin
 
 **Rationale for Supported Versions:**
 
-* **Python 3.11:** Chosen as the primary stable target. It represents the final, mature version before significant C-API changes introduced in Python 3.12. Targeting 3.11 provides a robust option for users who prioritize stability or whose environments rely on pre-3.12 compatibility. GSPy v1.8.0 includes C++ patches ensuring NumPy initialization works correctly on 3.11. Security updates for 3.11 continue until October 2027. Note: Users must have Python 3.11 installed to use this DLL; it is not binary compatible with Python 3.10 or earlier.
+* **Python 3.11:** Chosen as the primary stable target. It represents the final, mature version before significant C-API changes introduced in Python 3.12. Targeting 3.11 provides a robust option for users who prioritize stability or whose environments rely on pre-3.12 compatibility. GSPy includes C++ patches ensuring NumPy initialization works correctly on 3.11. Security updates for 3.11 continue until October 2027. Note: Users must have Python 3.11 installed to use this DLL; it is not binary compatible with Python 3.10 or earlier.
 
 #### Prerequisites for Development
 
@@ -1172,6 +1125,16 @@ The system supports these combinations:
 | Release       | x64      | python_311.props | Python 3.11   | GSPy_Release_311.dll |
 | Debug         | x64      | python_314.props | Python 3.14   | GSPy_Debug_314.dll   |
 | Release       | x64      | python_314.props | Python 3.14   | GSPy_Release_314.dll |
+
+The output is the bridge. To use it, rename it to `gspy_core.dll` and place it beside the loader. The loader (`Loader\GSPyLoader.vcxproj`, built with the solution) has no Python dependency; its output is `x64\<Configuration>\Loader\gspy.dll`.
+
+Select the Python version from the command line with the `PYTHON_VERSION` property or environment variable (`311` or `314`, default `314`):
+
+```cmd
+msbuild GSPy.sln -p:Configuration=Release -p:Platform=x64 -p:PYTHON_VERSION=311
+```
+
+Both DLLs link the C++ runtime statically and use the Universal CRT that is part of Windows 10/11, so they need no Visual C++ redistributable.
 
 #### Typical Development Workflows
 
@@ -1291,8 +1254,8 @@ To increment the GSPy version, edit only these 3 constants in `GSPy.h`:
 
 ```cpp
 #define GSPY_VERSION_MAJOR 1
-#define GSPY_VERSION_MINOR 8  
-#define GSPY_VERSION_PATCH 3
+#define GSPY_VERSION_MINOR 9
+#define GSPY_VERSION_PATCH 1
 ```
 
 All version strings, log headers, and GoldSim version reporting update automatically.

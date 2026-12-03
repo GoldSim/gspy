@@ -5,6 +5,8 @@ VisualStudioVersion = 17.14.36310.24 d17.14
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "GSPy", "GSPy.vcxproj", "{C005F92A-C72E-4519-B29B-BE8C8F8FF893}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "GSPyLoader", "Loader\GSPyLoader.vcxproj", "{7A1E5C0B-3F2D-4C8E-9B61-5D2A8E4F1C37}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -21,6 +23,12 @@ Global
 		{C005F92A-C72E-4519-B29B-BE8C8F8FF893}.Release|x64.Build.0 = Release|x64
 		{C005F92A-C72E-4519-B29B-BE8C8F8FF893}.Release|x86.ActiveCfg = Release|Win32
 		{C005F92A-C72E-4519-B29B-BE8C8F8FF893}.Release|x86.Build.0 = Release|Win32
+		{7A1E5C0B-3F2D-4C8E-9B61-5D2A8E4F1C37}.Debug|x64.ActiveCfg = Debug|x64
+		{7A1E5C0B-3F2D-4C8E-9B61-5D2A8E4F1C37}.Debug|x64.Build.0 = Debug|x64
+		{7A1E5C0B-3F2D-4C8E-9B61-5D2A8E4F1C37}.Debug|x86.ActiveCfg = Debug|x64
+		{7A1E5C0B-3F2D-4C8E-9B61-5D2A8E4F1C37}.Release|x64.ActiveCfg = Release|x64
+		{7A1E5C0B-3F2D-4C8E-9B61-5D2A8E4F1C37}.Release|x64.Build.0 = Release|x64
+		{7A1E5C0B-3F2D-4C8E-9B61-5D2A8E4F1C37}.Release|x86.ActiveCfg = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -4,18 +4,13 @@ A collection of clean, streamlined examples demonstrating the GoldSim-Python bri
 
 ---
 
-## Quick Setup (One-Time)
+## Quick Setup
 
-1. **Install Python**: Install **Python 3.14 (64-bit)** from [python.org](https://www.python.org/downloads/) or your company software portal.
-2. **Install NumPy**: Open Command Prompt/PowerShell:
-   ```bash
-   pip install numpy
-   ```
-3. **Configure `gspy.json`**: In each example's `gspy.json`, set `python_path` to your Python folder:
-   ```json
-   "python_path": "C:\\Users\\<YourUsername>\\AppData\\Local\\Programs\\Python\\Python314"
-   ```
-4. **Run GoldSim**: Open the `.gsm` file in GoldSim and click **Run**.
+**With the portable release (nothing to install):** extract `gspy_v1.9.1_portable.zip`, open any `.gsm` in GoldSim 15 and click **Run**. Each example folder already contains `gspy.dll` and `gspy_core.dll`, and its `gspy.json` uses the bundled Python with `"python_path": "../../python_runtime"`. Keep the folder layout as it is.
+
+**From a clone of this repository:** the DLLs and `python_runtime/` are not in git. Either run `tools\make_release.ps1` (see the top-level README), or:
+1. Build `GSPy.sln` (Release, x64) and copy `x64\Release\Loader\gspy.dll` and `x64\Release\GSPy_Release_314.dll` (renamed to `gspy_core.dll`) into the example folder.
+2. In the example's `gspy.json`, set `python_path` to a 64-bit Python 3.14 that has NumPy, e.g. `"C:\Users\<YourUsername>\AppData\Local\Programs\Python\Python314"`.
 
 ---
 
@@ -33,11 +28,14 @@ A collection of clean, streamlined examples demonstrating the GoldSim-Python bri
 
 ## Standard File Layout in Any Model Folder
 
-Every model folder only needs 4 files:
+Every model folder needs 5 files:
 ```
 Your_Model_Folder/
-├── Your_Model.gsm       # GoldSim model file
-├── gspy.dll             # GSPy bridge DLL
-├── gspy.json            # Configuration mapping inputs/outputs and python_path
+├── Your_Model.gsm       # GoldSim model: External element with DLL gspy.dll, function GSPy, "Run in separate process" on
+├── gspy.dll             # GSPy loader (finds Python from python_path, then loads gspy_core.dll)
+├── gspy_core.dll        # GSPy bridge
+├── gspy.json            # python_path, script_path, function_name, inputs/outputs in Interface-tab order
 └── your_script.py       # Python calculations
 ```
+
+To put several External elements in one folder, copy the loader under other names (`pump.dll`, `tank.dll`): each reads its own JSON (`pump.json`, `tank.json`), and they share `gspy_core.dll`.

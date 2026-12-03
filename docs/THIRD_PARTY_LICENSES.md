@@ -168,14 +168,16 @@ GSPy complies with all license requirements by including this document in its di
 
 ## Runtime Dependencies
 
-Users of GSPy must separately install:
-- **Python 3.11 or 3.14** (64-bit) - Licensed under PSF License
-- **NumPy** - Licensed under BSD 3-Clause License
-- **SciPy** (recommended) - Licensed under BSD 3-Clause License
+The portable release zip bundles a Python runtime in `python_runtime/`, which is redistributed under the licenses of its components. Each package's license text is in its `*.dist-info` folder under `python_runtime/Lib/site-packages/`, and Python's own license is in `python_runtime/LICENSE.txt` where present:
+- **Python 3.14** (64-bit, including the Microsoft Visual C++ runtime DLLs shipped with it) - PSF License
+- **NumPy** - BSD 3-Clause License
+- **pandas** - BSD 3-Clause License
+- **python-dateutil** - Apache 2.0 / BSD 3-Clause; **six** - MIT; **tzdata** - Apache 2.0
+- **pip** - MIT
 
-These are not bundled with GSPy and must be obtained from their respective sources. Users are responsible for compliance with these licenses in their own deployments.
+Users who point `python_path` at their own Python installation are responsible for the licenses of the packages installed there.
 
 ---
 
-**Last Updated:** January 22, 2026
-**GSPy Version:** 1.8.9
+**Last Updated:** December 2, 2026
+**GSPy Version:** 1.9.1

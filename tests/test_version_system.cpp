@@ -1,6 +1,7 @@
 #include "../GSPy.h"
 #include <iostream>
 #include <iomanip>
+#include <cmath>
 
 int main() {
     std::cout << "Testing new version management system..." << std::endl;
@@ -19,8 +20,8 @@ int main() {
               << GSPY_VERSION_DOUBLE << std::endl;
     
     // Test that they match expected values
-    std::string expected_string = "1.8.0";
-    double expected_double = 1.80;
+    std::string expected_string = "1.9.1";
+    double expected_double = 1.91;
     
     if (std::string(GSPY_VERSION) == expected_string) {
         std::cout << "✓ String version matches expected: " << expected_string << std::endl;
@@ -29,7 +30,7 @@ int main() {
         return 1;
     }
     
-    if (GSPY_VERSION_DOUBLE == expected_double) {
+    if (std::fabs(GSPY_VERSION_DOUBLE - expected_double) < 1e-9) {
         std::cout << "✓ Double version matches expected: " << expected_double << std::endl;
     } else {
         std::cout << "✗ Double version mismatch! Got: " << GSPY_VERSION_DOUBLE 

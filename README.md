@@ -1,8 +1,18 @@
-# GSPy: The GoldSim-Python Bridge (v1.9.0)
+# GSPy: The GoldSim-Python Bridge (v1.9.1)
 
 **GSPy** is a high-performance 64-bit C++ bridge connecting **GoldSim** simulation models with **Python**.
 
 ---
+
+## New in v1.9.1
+
+* **Zero-install now works on any PC**: `gspy.dll` is now a small loader that finds the Python in `python_path` itself, so the bundled `python_runtime/` is used even when Python is not installed or not on `PATH`. The bridge it loads is `gspy_core.dll`, which sits beside it.
+* **No Visual C++ redistributable needed**: both DLLs use only DLLs that are part of Windows (plus the Python in `python_path`).
+* **Release built from source**: the release zip is now produced by `tools/make_release.ps1`, so `gspy.error()` messages reach GoldSim's error dialog (the v1.9.0 zip's DLL showed only "Unknown exception!").
+* **Clear setup errors in GoldSim**: a wrong `python_path` or a missing file is reported in GoldSim's error dialog, e.g. `GSPy loader: python_path folder not found: ...`.
+* **Several models per folder**: rename the loader (e.g. `pump.dll`) and it reads `pump.json`; otherwise it reads `gspy.json`.
+
+See [CHANGELOG](./docs/CHANGELOG.md) for details.
 
 ## New in v1.9.0
 
@@ -20,7 +30,8 @@ When using the portable `python_runtime` bundled with GSPy, no Python installati
 
 ### 1. Place Model Files
 Place the following files in the folder alongside your GoldSim model (`YourModel.gsm`):
-* **`gspy.dll`** (The GSPy bridge DLL)
+* **`gspy.dll`** (The GSPy loader: the DLL the GoldSim External element points to)
+* **`gspy_core.dll`** (The GSPy bridge, loaded by `gspy.dll`)
 * **`gspy.json`** (Interface configuration)
 * **`your_script.py`** (Your Python script)
 * **`python_runtime/`** (The bundled portable runtime folder, or relative path to it)
@@ -42,8 +53,12 @@ Set `python_path` to point to the portable runtime folder:
 }
 ```
 
+`python_path` can be relative; it is resolved against the folder that holds `gspy.dll`. The examples use `"../../python_runtime"`, the runtime at the top of the release folder.
+
 ### 3. Run in GoldSim
-Open your `.gsm` model in GoldSim and click **Run**.
+In the External element, set the DLL to `gspy.dll`, the function to `GSPy`, and turn on **Run in separate process**. Then click **Run**.
+
+Problems such as a wrong `python_path` appear in GoldSim's error dialog; details are in `gspy_log.txt` beside the DLL.
 
 ---
 
@@ -161,6 +176,18 @@ Explore working examples in the [`examples/`](./examples) directory:
 | [**03_mixed_data_types**](./examples/03_mixed_data_types) | Mixed Interfaces | Combining scalars, vectors, matrices, and time series. |
 | [**04_error_handling**](./examples/04_error_handling) | Error Trapping | Graceful warnings and GoldSim fatal error reporting (`gspy.error()`). |
 | [**05_time_series**](./examples/05_time_series) | Time Series Suite | 10-row demonstration of all representation types (`0`–`4`), calendar vs elapsed time, and automated verification. |
+
+---
+
+## Building from Source
+
+Open `GSPy.sln` in Visual Studio 2022 (Release, x64) with `PYTHON_3_14_HOME` set to a Python 3.14 that has NumPy. This builds the bridge (`x64/Release/GSPy_Release_314.dll`, released as `gspy_core.dll`) and the loader (`x64/Release/Loader/gspy.dll`). To build and package a release:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\make_release.ps1 -PythonRuntime <folder with portable Python 3.14 + NumPy>
+```
+
+See [docs/README.md](./docs/README.md) for the full reference.
 
 ---
 

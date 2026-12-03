@@ -1,5 +1,5 @@
 {
-  "python_path": "../../../python_runtime",
+  "python_path": "../../python_runtime",
   "script_path": "timeseries_handler.py",
   "function_name": "process_timeseries_demo",
   "log_level": 3,
