@@ -5,8 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [1.9.0] - 2026-09-01
 
 ### Added
-- **Error message passed to GoldSim:** `SendErrorToGoldSim` passes a pointer to a static 1024-byte message buffer in `outargs[0]` and returns status `-1`, as described in GoldSim's External DLL interface (Appendix C). Previously the message was only logged and GoldSim showed a generic error (status `1`).
-  * **Known issue:** with *Run in separate process* (required for 64-bit GSPy) GoldSim cannot read the pointer and reports "Unknown exception!" instead of the message; the message is still written to the log.
+- **Native GoldSim error dialogs:** `gspy.error(msg)` text now appears in GoldSim's Fatal Error dialog ("DLL returned the following error message during call XF_CALCULATION: ..."), also with *Run in separate process*. `SendErrorToGoldSim` passes a pointer to a static 1024-byte message buffer in `outargs[0]` and returns status `-1`, as described in GoldSim's External DLL interface (Appendix C). Previously the message was only logged and GoldSim showed a generic error (status `1`).
 - **Portable Python runtime support:** a relative `python_path` is resolved against the DLL's folder (e.g. `"./python_runtime"` or `"../../python_runtime"`), so a bundled, zero-install Python can ship with a model.
 - **Python environment checks:** before starting the interpreter, GSPy confirms that `python_path` exists and contains the `python3XX.dll` it was built for. Otherwise it logs the problem and shows a "Python Missing" or "Version Mismatch" message box instead of failing silently.
 - **`gspy.json` fallback:** if no `<DllName>.json` exists, GSPy reads `gspy.json` from the DLL's folder, so one `gspy.dll` + `gspy.json` pair needs no renaming. Matching-name configs still take priority.
@@ -23,6 +22,7 @@ All notable changes to this project will be documented in this file.
 - **Default log file:** `gspy_log.txt` in the DLL's folder (or `<script_name>_log.txt` when `script_name` is set).
 - **Logging:** removed routine debug lines (config read, module and function lookup, version report); messages now name the configuration file.
 - `python_314.props` links `user32.lib` (needed for the message boxes).
+- `GSPy.vcxproj` builds as C++17 (`<LanguageStandard>stdcpp17</LanguageStandard>`), required by the `std::filesystem` path handling.
 
 ### Compatibility
 - Existing models that use a renamed DLL with a matching JSON (e.g. `GSPy_314.dll` + `GSPy_314.json`) work unchanged.
