@@ -48,7 +48,6 @@ GSPy_*.txt
 # Test executables and scripts
 tests/*.exe
 test_*.exe
-test_*.py
 TEST_RESULTS.md
 
 # Development scripts (but keep build_and_distribute.bat)
@@ -79,5 +78,11 @@ vcpkg_installed/
 *.dll
 *.pyd
 
-# GoldSim binary files
-*.gsm
+# Bundled portable Python (shipped in the release zip, not in git)
+python_runtime/
+
+# GoldSim run logs
+GoldSim Run Log.txt
+
+# Release packaging output
+dist/

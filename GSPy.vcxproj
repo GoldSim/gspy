@@ -68,7 +68,6 @@
   </ImportGroup>
   <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
-    <Import Project="python_314.props" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <!-- Conditional Python property sheet imports and output naming -->
@@ -91,6 +90,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
+      <LanguageStandard>stdcpp17</LanguageStandard>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions);GSPY_EXPORTS;_CRT_SECURE_NO_WARNINGS</PreprocessorDefinitions>
@@ -104,6 +104,7 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
+      <LanguageStandard>stdcpp17</LanguageStandard>
       <WarningLevel>Level3</WarningLevel>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
@@ -119,12 +120,16 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <LanguageStandard>stdcpp17</LanguageStandard>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions);GSPY_EXPORTS;_CRT_SECURE_NO_WARNINGS</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
     </ClCompile>
     <Link>
+      <!-- Hybrid CRT: C++ runtime linked statically, Windows' own UCRT linked dynamically. No VC++ redistributable is needed, and GoldSim's DLLServer can read XF_FAILURE_WITH_MSG messages (a fully static /MT build breaks that). -->
+      <AdditionalOptions>/NODEFAULTLIB:libucrtd.lib ucrtd.lib %(AdditionalOptions)</AdditionalOptions>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <ModuleDefinitionFile>GSPy.def</ModuleDefinitionFile>
@@ -132,6 +137,8 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <LanguageStandard>stdcpp17</LanguageStandard>
       <WarningLevel>Level3</WarningLevel>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
@@ -140,6 +147,8 @@
       <ConformanceMode>true</ConformanceMode>
     </ClCompile>
     <Link>
+      <!-- Hybrid CRT: C++ runtime linked statically, Windows' own UCRT linked dynamically. No VC++ redistributable is needed, and GoldSim's DLLServer can read XF_FAILURE_WITH_MSG messages (a fully static /MT build breaks that). -->
+      <AdditionalOptions>/NODEFAULTLIB:libucrt.lib ucrt.lib %(AdditionalOptions)</AdditionalOptions>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <ModuleDefinitionFile>GSPy.def</ModuleDefinitionFile>
@@ -172,6 +181,7 @@
     <ClInclude Include="ConfigManager.h" />
     <ClInclude Include="GSPy.h" />
     <ClInclude Include="GSPy_Error.h" />
+    <ClInclude Include="GSPy_PyUtil.h" />
     <ClInclude Include="json.hpp" />
     <ClInclude Include="Logger.h" />
     <ClInclude Include="LookupTableManager.h" />

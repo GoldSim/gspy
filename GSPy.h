@@ -3,8 +3,8 @@
 
 // Version information
 #define GSPY_VERSION_MAJOR 1
-#define GSPY_VERSION_MINOR 8
-#define GSPY_VERSION_PATCH 9
+#define GSPY_VERSION_MINOR 9
+#define GSPY_VERSION_PATCH 3
 
 // Automatically generate version string and double from components
 #define STRINGIFY(x) #x

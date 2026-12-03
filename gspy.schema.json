@@ -1,0 +1,106 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GSPy Configuration Schema",
+  "description": "Configuration schema for GSPy (The GoldSim-Python Bridge)",
+  "type": "object",
+  "required": [
+    "python_path",
+    "script_path",
+    "function_name",
+    "inputs",
+    "outputs"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path to this JSON schema file for editor autocomplete."
+    },
+    "python_path": {
+      "type": "string",
+      "description": "Full path to the Python installation directory."
+    },
+    "script_path": {
+      "type": "string",
+      "description": "Path to the Python script file."
+    },
+    "function_name": {
+      "type": "string",
+      "description": "Name of the Python function to execute."
+    },
+    "log_level": {
+      "type": "integer",
+      "enum": [0, 1, 2, 3],
+      "description": "0: Errors only (fastest), 1: Errors + Warnings, 2: Info (default), 3: Debug verbosity."
+    },
+    "inputs": {
+      "type": "array",
+      "description": "List of input arguments passed from GoldSim to Python in order.",
+      "items": {
+        "type": "object",
+        "required": ["name", "type", "dimensions"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name of the input parameter."
+          },
+          "type": {
+            "type": "string",
+            "enum": ["scalar", "vector", "matrix", "timeseries", "table"],
+            "description": "Data type of the input."
+          },
+          "dimensions": {
+            "type": "array",
+            "items": { "type": "integer" },
+            "description": "Shape of the data: [] for scalar, [19] for vector, [19, 5] for matrix."
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional description of what this input represents."
+          }
+        }
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "description": "List of output arguments returned from Python to GoldSim in order.",
+      "items": {
+        "type": "object",
+        "required": ["name", "type", "dimensions"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name of the output parameter."
+          },
+          "type": {
+            "type": "string",
+            "enum": ["scalar", "vector", "matrix", "timeseries", "table"],
+            "description": "Data type of the output."
+          },
+          "dimensions": {
+            "type": "array",
+            "items": { "type": "integer" },
+            "description": "Shape of the data: [] for scalar, [19] for vector, [19, 5] for matrix."
+          },
+          "max_points": {
+            "type": "integer",
+            "description": "Maximum number of time points to pre-allocate for time series outputs."
+          },
+          "time_basis": {
+            "type": "string",
+            "enum": ["calendar", "elapsed", "1.0", "0.0"],
+            "description": "Time basis: 'calendar' for calendar dates (1/1/1970+), 'elapsed' for elapsed days."
+          },
+          "data_type": {
+            "type": "string",
+            "enum": ["constant", "instantaneous", "change", "discrete"],
+            "description": "Data representation: 'constant' over time interval, 'instantaneous', etc."
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional description of what this output represents."
+          }
+        }
+      }
+    }
+  }
+}

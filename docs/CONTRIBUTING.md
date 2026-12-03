@@ -30,7 +30,7 @@ When reporting bugs, please include:
    - Any error messages or log output
 
 3. **Supporting Files**:
-   - Log file contents (e.g., `my_calc_log.txt`)
+   - Log file contents (e.g., `gspy_log.txt`)
    - Sample JSON configuration file
    - Sample Python script that demonstrates the issue
    - GoldSim model file (if applicable)
@@ -65,7 +65,7 @@ For feature requests, please provide:
 
 3. **Testing**:
    - Test with the three-component architecture (DLL + JSON + Python script)
-   - Verify the naming convention (DLL and JSON must have matching names)
+   - Verify configuration lookup: a JSON matching the DLL name (e.g. `my_calc.json`), with fallback to `gspy.json`
    - Test with multiple Python environments
    - Test various data types (scalars, vectors, matrices, time series, lookup tables)
 
@@ -77,7 +77,7 @@ For feature requests, please provide:
 - Add appropriate logging statements
 - Document complex algorithms, especially data marshalling logic
 - Maintain memory safety practices
-- Support the stateless operation principle
+- Keep per-call work light: the Python interpreter and the loaded script stay in memory across calls and realizations, so state must be initialised or reset deliberately
 
 **Python Code**:
 - Follow PEP 8 style guidelines
@@ -110,7 +110,7 @@ For feature requests, please provide:
    - New features require example implementations with complete three-component setup
    - Test data marshalling for all supported data types
    - Include appropriate error handling tests
-   - Verify naming convention compliance (DLL and JSON matching names)
+   - Verify configuration lookup (matching-name JSON first, then `gspy.json`)
 
 4. **Documentation**:
    - Update README.md if needed
@@ -133,7 +133,7 @@ Documentation improvements are always welcome:
 New examples are valuable contributions and should demonstrate real-world usage:
 
 1. **Example Requirements**:
-   - Include all three components: renamed DLL, matching JSON config, and Python script
+   - Include the GoldSim model, `gspy.json` (with `"python_path": "../../python_runtime"`) and the Python script; the release script adds `gspy.dll` and `gspy_core.dll`
    - Solve a real-world problem
    - Include comprehensive documentation
    - Follow the standard function signature and return patterns

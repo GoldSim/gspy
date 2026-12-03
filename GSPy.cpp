@@ -5,6 +5,12 @@
 #include "Logger.h"
 #include "ConfigManager.h"
 
+// Called by the gspy.dll loader before the first GSPy() call: the JSON file to use.
+extern "C" void GSPy_SetConfigPath(const char* path)
+{
+    SetConfigFilenameOverride(path ? std::string(path) : std::string());
+}
+
 extern "C" void GSPy(int methodID, int* status, double* inargs, double* outargs)
 {
     try {
@@ -41,7 +47,6 @@ extern "C" void GSPy(int methodID, int* status, double* inargs, double* outargs)
             break;
 
         case 2: // Report Version
-            LogInfo("Reporting version to GoldSim: " + std::string(GSPY_VERSION));
             outargs[0] = GSPY_VERSION_DOUBLE;
             break;
 

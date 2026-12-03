@@ -2,6 +2,122 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.9.3] - 2026-12-03
+
+### Fixed
+- **Loader messages name the Python problem.** When `gspy_core.dll` would not load, the loader said only "Windows error 126: a DLL it needs is missing". It now reads which `python3XX.dll` the bridge imports and compares it with `python_path`. It reports:
+  - another Python version, naming both (e.g. 3.12 found, 3.14 needed);
+  - a virtual environment, naming the installation it was made from (`pyvenv.cfg` `home`);
+  - a 32-bit Python;
+  - a Python DLL that is present but is missing its own dependencies (usually the Visual C++ runtime).
+
+  The bridge's own check, which applies when the right Python is also on `PATH`, now also names the Python DLL or venv it found.
+- **Docs:** extract the release into a short path (under about 120 characters). Files in the bundled Python sit deep enough to pass Windows' 260-character limit from very deep folders.
+- **`gspy_log.txt` is no longer cut short.** Each process truncated the log when it first opened it, so with "Run in separate process" the DLL server wiped what GoldSim's own process had logged, or the other way round. The log now starts fresh only when it was last written more than 60 s ago or is over 5 MB; otherwise it is appended to. The header records the start time and process id.
+
+### Added
+- `tests/error_scenarios.ps1`: scenarios for a `python_path` that holds another Python version, a venv, or a 32-bit Python (24 in all).
+
+## [1.9.2] - 2026-12-02
+
+### Fixed
+- **Returned values are checked before they reach GoldSim.** In 1.9.1:
+  - `None` or a list for a scalar or vector became `-1`;
+  - an array shorter than `dimensions`, or an integer array, was copied byte for byte, so GoldSim received stray memory or meaningless numbers;
+  - returning more values than outputs gave a cryptic `json.exception.type_error.305`.
+
+  Now the count must match `outputs`, and each value must convert to float64 numbers of the configured shape. Length-1 axes are ignored, so `(3, 1)` fits `[3]`. A mismatch stops the run with a message naming the output. Integer arrays and lists are converted correctly.
+- **Time series outputs:**
+  - `data` must have shape `(points,)`, `(rows, points)` or `(rows, cols, points)` to match `dimensions`;
+  - the number of points must not exceed `max_points`;
+  - `timestamps` must have one value per point.
+
+  Previously the buffer was copied unchecked and could overrun the space GoldSim reserved. Removed a leftover debug log line that read fixed offsets of the data.
+- **Lookup table outputs:**
+  - `data` must match the label sizes;
+  - the table must fit in `max_elements`;
+  - failures that used to return no message now do.
+
+  Also fixed reference leaks on error paths.
+- **Python tracebacks are logged.** Errors were printed with `PyErr_Print()` to a stderr that does not exist when GoldSim runs the DLL, so "see log for details" pointed to nothing. Tracebacks now go to `gspy_log.txt`. GoldSim shows the exception and line, e.g. `ZeroDivisionError: division by zero (model.py, line 12)`. This applies to script load failures, uncaught exceptions in the function, and NumPy import failures.
+- **Start-up retries:** after a failed start (e.g. a missing function), the next call reported a false "NumPy failed" error because a Python exception was left pending. Exceptions are now always cleared. NumPy is initialized once, and the start-up error is repeated on later calls.
+- **Message buffer for GoldSim:** the status `-1` message is now kept in a separately allocated page in both DLLs, instead of a static array in the DLL image. With a static array, GoldSim's DLLServer64 crashed (access violation in its `strlen`) for some builds, and GoldSim showed only "An exception was caught during the function-list update".
+
+### Added
+- **Configuration checks at start-up**, each with a message naming the file, item and problem:
+  - `python_path` and `script_path` must be present;
+  - `script_path` must be a file name in the DLL's folder;
+  - `inputs` and `outputs` must be lists;
+  - each `type` must be one of scalar / vector / matrix / timeseries / table (tables are outputs only);
+  - `dimensions` must agree with the type;
+  - time series outputs need `max_points`, and table outputs need `max_elements`.
+- `function_name` defaults to `process_data` when omitted (as documented). Types are case-insensitive.
+- `tests/error_scenarios.ps1`: calls the built DLLs the way GoldSim does, with Python removed from `PATH`, for 21 working and broken configurations, and checks each result or message.
+
+### Changed
+- The bridge no longer shows `MessageBoxA` pop-ups for a missing or mismatched Python. These blocked GoldSim's DLL server and unattended runs; the problem is now reported in GoldSim's error dialog.
+- Configurations that worked in 1.9.1 keep working. Two kinds of model that "worked" by accident now stop with a message:
+  - models returning wrongly shaped or non-numeric values;
+  - time series / table outputs without `max_points` / `max_elements` (previously defaulted to 1).
+
+## [1.9.1] - 2026-12-02
+
+### Fixed
+- **Zero-install now works without Python on `PATH`.** In 1.9.0 the bridge DLL imported `python314.dll` directly, and Windows resolves that import (from the application folder, system folders and `PATH`) before any GSPy code can read `python_path`. The bundled `python_runtime/` was therefore only used on PCs where Python 3.14 was already on `PATH`; elsewhere GoldSim could not load the DLL. See *Loader* below.
+- **Release binaries are built from the published source.** The `gspy.dll` in the 1.9.0 release zip was not a build of the 1.9.0 source (it used the NumPy 1.x C-API and a different C runtime), and with it `gspy.error()` messages reached GoldSim only as "Unknown exception!". The 1.9.1 zip is produced by `tools/make_release.ps1`, and `gspy.error()` messages appear in GoldSim's dialog as intended.
+- **No Visual C++ redistributable needed.** Both DLLs link the C++ runtime statically and use the Universal CRT that is part of Windows 10/11 (the "hybrid CRT": `/MT` with `/NODEFAULTLIB:libucrt.lib ucrt.lib`). The 1.9.0 DLL needed `MSVCP140.dll`, which the bundled runtime does not include. A fully static `/MT` build was tried and rejected: GoldSim's DLLServer could then no longer display status `-1` messages.
+- The scripts of examples 01, 02, 04 and 05 pointed `python_path` to `../../../python_runtime`, one level above the release folder; they now use `../../python_runtime` like example 03.
+- The script's folder (the DLL's folder) is added to `sys.path`, so the script is found when GoldSim's working directory is elsewhere (as it is with *Run in separate process*). Fixed reference counting when adding entries to `sys.path`.
+
+### Added
+- **Loader (`gspy.dll`):** a new project, `Loader/GSPyLoader.vcxproj`, built with the solution. It imports only `KERNEL32.dll` and the Universal CRT. On the first call it:
+  1. finds its configuration (`<its own name>.json`, else `gspy.json`, in its folder);
+  2. resolves `python_path` (relative to its folder);
+  3. loads `gspy_core.dll` from its folder, with `python_path` added to the DLL search path for that load only;
+  4. forwards every `GSPy()` call to it.
+- Setup problems are returned to GoldSim as messages (status `-1`), e.g. `GSPy loader: python_path folder not found: <full path> (set in <json>)`, instead of a load failure with no explanation.
+- **`core_dll`** (optional) in the JSON names the bridge DLL the loader loads; the default is `gspy_core.dll`.
+- **`GSPy_SetConfigPath`** export in the bridge, so the bridge reads the same configuration file the loader found (needed when the loader is renamed, e.g. `pump.dll` + `pump.json`).
+- **`tools/make_release.ps1`:** builds the solution and assembles `dist/gspy_v<version>_portable.zip` (python_runtime, examples with both DLLs, docs).
+
+### Changed
+- The release ships two DLLs per model folder: `gspy.dll` (loader, the file the External element points to) and `gspy_core.dll` (the bridge, `GSPy_Release_314.dll` renamed).
+- The 1.9.0 zip's stray `gspy.dll`/`gspy.json` at the top level and `examples/05_time_series/GSPy_Plus_314.dll` are no longer shipped; a generated `GoldSim Run Log.txt` was removed from `examples/02_lookup_tables`.
+- `GSPy.vcxproj` no longer imports `python_314.props` unconditionally for Release|x64 (it was imported twice, and it also applied to `PYTHON_VERSION=311` builds).
+- Documentation updated for the loader and the bundled runtime; removed the instructions to add Python to `PATH` and the statement that error messages cannot appear in GoldSim's dialog.
+
+### Compatibility
+- Python scripts and `gspy.json` files are unchanged.
+- To upgrade a model folder, replace `gspy.dll` with the 1.9.1 `gspy.dll` and add `gspy_core.dll` beside it. For a renamed DLL (e.g. `GSPy_314.dll` + `GSPy_314.json`), copy the 1.9.1 `gspy.dll` to `GSPy_314.dll` and add `gspy_core.dll`.
+- The bridge still works on its own, as in 1.9.0, when its Python is on `PATH`: rename `gspy_core.dll` to your DLL name and it reads `<name>.json`.
+
+## [1.9.0] - 2026-09-01
+
+### Added
+- **Native GoldSim error dialogs:** `gspy.error(msg)` text now appears in GoldSim's Fatal Error dialog ("DLL returned the following error message during call XF_CALCULATION: ..."), also with *Run in separate process*. `SendErrorToGoldSim` passes a pointer to a static 1024-byte message buffer in `outargs[0]` and returns status `-1`, as described in GoldSim's External DLL interface (Appendix C). Previously the message was only logged and GoldSim showed a generic error (status `1`).
+- **Portable Python runtime support:** a relative `python_path` is resolved against the DLL's folder (e.g. `"./python_runtime"` or `"../../python_runtime"`), so a bundled, zero-install Python can ship with a model.
+- **Python environment checks:** before starting the interpreter, GSPy confirms that `python_path` exists and contains the `python3XX.dll` it was built for. Otherwise it logs the problem and shows a "Python Missing" or "Version Mismatch" message box instead of failing silently.
+- **`gspy.json` fallback:** if no `<DllName>.json` exists, GSPy reads `gspy.json` from the DLL's folder, so one `gspy.dll` + `gspy.json` pair needs no renaming. Matching-name configs still take priority.
+- **`gspy.schema.json`:** a JSON Schema for the configuration file.
+- **Time series output options:**
+  * Python may return a bare NumPy array instead of the `timestamps`/`data`/`time_basis`/`data_type` dictionary.
+  * When `timestamps` is omitted, GSPy generates daily calendar dates from 1/1/1970, or elapsed steps 0, 1, 2, ...
+  * `time_basis` and `data_type` can be set per output in `gspy.json`, as numbers or words (`"elapsed"`, `"instantaneous"`, `"change"`, `"discrete"`, ...). Values returned in the dictionary still win.
+  * Arrays are read through the Python buffer protocol (`PyObject_GetBuffer`) rather than by casting to `PyArrayObject*`.
+- **Examples restructured:** `01_simple_scalar` through `05_time_series`, each with its GoldSim model, `gspy.json` and README. New are `04_error_handling` (warnings vs fatal errors) and `05_time_series` (scalar, vector and matrix series; calendar and elapsed time; all 5 data types; automated result verification).
+
+### Changed
+- **Python stays loaded across realizations:** `FinalizePython()` (method 99, called after every realization) no longer calls `Py_Finalize()`, so the interpreter, the imported module and any module-level cache survive. `InitializePython()` returns immediately when already initialized. This removes per-realization start-up cost in Monte Carlo runs.
+- **Default log file:** `gspy_log.txt` in the DLL's folder (or `<script_name>_log.txt` when `script_name` is set).
+- **Logging:** removed routine debug lines (config read, module and function lookup, version report); messages now name the configuration file.
+- `python_314.props` links `user32.lib` (needed for the message boxes).
+- `GSPy.vcxproj` builds as C++17 (`<LanguageStandard>stdcpp17</LanguageStandard>`), required by the `std::filesystem` path handling.
+
+### Compatibility
+- Existing models that use a renamed DLL with a matching JSON (e.g. `GSPy_314.dll` + `GSPy_314.json`) work unchanged.
+- Python scripts are unchanged; the time series dictionary format is still accepted.
+- The log file name no longer follows the DLL name: a renamed `GSPy_314.dll` now writes `gspy_log.txt`, not `GSPy_314_log.txt`.
+
 ## [1.8.9] - 2026-01-22
 
 ### Added
