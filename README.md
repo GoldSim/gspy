@@ -1,8 +1,19 @@
-# GSPy: The GoldSim-Python Bridge (v1.9.2)
+# GSPy: The GoldSim-Python Bridge (v1.9.3)
 
 **GSPy** is a high-performance 64-bit C++ bridge connecting **GoldSim** simulation models with **Python**.
 
 ---
+
+## New in v1.9.3
+
+* **Wrong Python? GoldSim says which.** When `python_path` points at a Python that the bridge cannot use, the
+  loader now names the problem instead of only "Windows error 126":
+  * another version: `this GSPy build needs Python 3.14 (python314.dll), but python_path (...) holds Python 3.12 (python312.dll)`;
+  * a virtual environment: `python_path (...) is a virtual environment. Set python_path to the Python installation it was made from: C:\...\Python314`;
+  * a 32-bit Python, or a missing Visual C++ runtime beside the Python DLL.
+* **The log keeps the whole run.** With "Run in separate process", GoldSim and its DLL server each open
+  `gspy_log.txt`; the second no longer wipes what the first wrote. A run that starts more than a minute after
+  the last log entry still starts a fresh log, and each process adds a header with its start time and process id.
 
 ## New in v1.9.2
 

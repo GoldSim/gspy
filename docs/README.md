@@ -1,6 +1,6 @@
 # GSPy: The GoldSim-Python Bridge
 
-**Current Version: 1.9.2** | [Changelog](CHANGELOG.md)
+**Current Version: 1.9.3** | [Changelog](CHANGELOG.md)
 
 GSPy is a C++ bridge that allows GoldSim models to call external Python scripts. It acts as a shim DLL for GoldSim's `External` element, enabling users to leverage the capabilities of the Python ecosystem directly within their dynamic simulations.
 
@@ -132,7 +132,7 @@ Python does **not** need to be on the system `PATH`, and no Visual C++ redistrib
 Keep the folder layout of the release and point `python_path` at `python_runtime/` with a relative path:
 
 ```
-GSPy_v1.9.2/
+GSPy_v1.9.3/
 ├── python_runtime/            # portable Python 3.14 + NumPy
 └── examples/
     └── 01_simple_scalar/
@@ -170,8 +170,12 @@ GSPy reports problems in GoldSim's error dialog where it can, and always in the 
 
 1.  **"GSPy loader: python_path folder not found: ..."**
     * `python_path` in the JSON does not point to an existing folder. Relative paths are resolved against the folder that holds `gspy.dll`, and the message shows the full path that was tried.
-2.  **"GSPy loader: could not load ...gspy_core.dll (Windows error 126)"**
-    * The folder in `python_path` does not contain the Python DLL that `gspy_core.dll` was built for (`python314.dll` for the release build), or it is a 32-bit Python.
+2.  **"GSPy loader: could not load gspy_core.dll (Windows error 126 or 193): ..."**
+    * The Python in `python_path` cannot be used by this build. The rest of the message says why:
+      * **"needs Python 3.14 (python314.dll), but python_path (...) holds Python 3.12"**: point `python_path` at a 64-bit Python of the version the build was made for (3.14 for the release), or use a GSPy build made for your Python.
+      * **"is a virtual environment"**: a venv folder has no Python DLL. Set `python_path` to the installation the message names (the venv's `home`), and install the packages your script needs there.
+      * **"holds a 32-bit Python"**: GoldSim needs a 64-bit Python.
+      * **"python314.dll is in python_path, but a DLL it or the bridge needs is missing"**: usually `vcruntime140.dll`. Install the Microsoft Visual C++ Redistributable (x64), or use the portable release, whose `python_runtime/` includes it.
 3.  **"GSPy loader: bridge DLL not found" / "no configuration file"**
     * Copy `gspy_core.dll` and `gspy.json` (or `<DLL name>.json`) into the same folder as `gspy.dll`.
 4.  **GSPy log error: `Could not initialize NumPy C-API`**
@@ -193,7 +197,7 @@ GSPy reports problems in GoldSim's error dialog where it can, and always in the 
 
 ## Downloading GSPy
 
-GSPy releases are distributed as `.zip` files. Download the latest from the [Releases page](https://github.com/jlillywh/gspy/releases) (Assets → `gspy_v1.9.2_portable.zip`) and extract it.
+GSPy releases are distributed as `.zip` files. Download the latest from the [Releases page](https://github.com/jlillywh/gspy/releases) (Assets → `gspy_v1.9.3_portable.zip`) and extract it. Extract into a folder with a short path (under about 120 characters, e.g. `C:\GSPy` or your Downloads folder): some files in the bundled Python sit deep in subfolders, and Windows cannot create paths longer than 260 characters.
 
 The release package includes:
 - `gspy.dll` (loader) and `gspy_core.dll` (bridge, built for Python 3.14, 64-bit), copied into each example folder
@@ -248,7 +252,7 @@ This guide will run a simple "scalar in, scalar out" test with the bundled Pytho
 
 ### 1\. Create a Project Folder
 
-Create a new folder **inside the extracted release folder**, next to `python_runtime/` (for example `GSPy_v1.9.2/scalar_test/`).
+Create a new folder **inside the extracted release folder**, next to `python_runtime/` (for example `GSPy_v1.9.3/scalar_test/`).
 
 ### 2\. Prepare the GSPy Files
 
@@ -468,12 +472,15 @@ See [`examples/04_error_handling`](../examples/04_error_handling) for a working 
 
 #### Log File Format
 
-Each GSPy run automatically creates a log file with a clean header:
+Each GSPy run writes `gspy_log.txt` beside the DLL. A run starts a fresh log; a process that opens the log
+within a minute of the last entry (GoldSim and its DLL server during one run) appends to it instead, so nothing
+from the run is lost. Each process writes a header:
 
 ```
 ========================================
 GSPy: The GoldSim-Python Bridge
-Version: 1.9.2
+Version: 1.9.3
+Started: 2026-12-03 14:02:11 (process 18452)
 ========================================
 2025-11-07 20:14:50 - INFO: Starting scalar calculation
 2025-11-07 20:14:50 - INFO: Calculation complete, result: 50.0

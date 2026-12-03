@@ -20,7 +20,7 @@ int main() {
               << GSPY_VERSION_DOUBLE << std::endl;
     
     // Test that they match expected values
-    std::string expected_string = "1.9.2";
+    std::string expected_string = "1.9.3";
     double expected_double = 1.92;
     
     if (std::string(GSPY_VERSION) == expected_string) {

@@ -180,4 +180,4 @@ Users who point `python_path` at their own Python installation are responsible f
 ---
 
 **Last Updated:** December 2, 2026
-**GSPy Version:** 1.9.2
+**GSPy Version:** 1.9.3

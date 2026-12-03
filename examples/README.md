@@ -6,7 +6,7 @@ A collection of clean, streamlined examples demonstrating the GoldSim-Python bri
 
 ## Quick Setup
 
-**With the portable release (nothing to install):** extract `gspy_v1.9.2_portable.zip`, open any `.gsm` in GoldSim 15 and click **Run**. Each example folder already contains `gspy.dll` and `gspy_core.dll`, and its `gspy.json` uses the bundled Python with `"python_path": "../../python_runtime"`. Keep the folder layout as it is.
+**With the portable release (nothing to install):** extract `gspy_v1.9.3_portable.zip`, open any `.gsm` in GoldSim 15 and click **Run**. Each example folder already contains `gspy.dll` and `gspy_core.dll`, and its `gspy.json` uses the bundled Python with `"python_path": "../../python_runtime"`. Keep the folder layout as it is.
 
 **From a clone of this repository:** the DLLs and `python_runtime/` are not in git. Either run `tools\make_release.ps1` (see the top-level README), or:
 1. Build `GSPy.sln` (Release, x64) and copy `x64\Release\Loader\gspy.dll` and `x64\Release\GSPy_Release_314.dll` (renamed to `gspy_core.dll`) into the example folder.

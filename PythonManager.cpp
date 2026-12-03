@@ -530,8 +530,27 @@ static bool InitializePythonImpl(std::string& errorMessage) {
         std::string expected_dll = "python" + std::to_string(PY_MAJOR_VERSION) + std::to_string(PY_MINOR_VERSION) + ".dll";
         if (!std::filesystem::exists(std::filesystem::path(python_home) / expected_dll, ec)) {
             std::string expected_ver_str = std::to_string(PY_MAJOR_VERSION) + "." + std::to_string(PY_MINOR_VERSION);
-            errorMessage = "Python version mismatch: this GSPy build needs 64-bit Python " + expected_ver_str + ", but " + python_home +
-                           " has no " + expected_dll + " (python_path in " + config_name() + ").";
+            // Name what is there instead: another version's DLL, or a virtual environment.
+            std::string found;
+            for (const auto& entry : std::filesystem::directory_iterator(python_home, ec)) {
+                const std::string name = entry.path().filename().string();
+                if (name.size() > 11 && _strnicmp(name.c_str(), "python3", 7) == 0 && entry.path().extension() == ".dll" &&
+                    isdigit(static_cast<unsigned char>(name[7]))) {
+                    found += (found.empty() ? "" : ", ") + name;
+                }
+            }
+            errorMessage = "Python version mismatch: this GSPy build needs 64-bit Python " + expected_ver_str + " (" + expected_dll +
+                           "), but python_path (" + python_home + ") ";
+            if (!found.empty()) {
+                errorMessage += "holds " + found + ". Point python_path at a Python " + expected_ver_str +
+                                " installation, or use a GSPy build made for that Python.";
+            } else if (std::filesystem::exists(std::filesystem::path(python_home) / "pyvenv.cfg", ec)) {
+                errorMessage += "is a virtual environment. Set python_path to the Python installation it was made from "
+                                "(the 'home' line in its pyvenv.cfg).";
+            } else {
+                errorMessage += "has no " + expected_dll + ". It must be the folder holding python.exe and " + expected_dll + ".";
+            }
+            errorMessage += " (python_path is set in " + config_name() + ".)";
             LogError(errorMessage);
             return false;
         }

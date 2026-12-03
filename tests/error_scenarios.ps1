@@ -82,10 +82,24 @@ $cases = @(
     @{ Name = 'no_script_path';   Script = "def process_data(*a):`n    return (1.0,)"; Drop = 'script_path'; Expect = '"script_path" is missing' }
     @{ Name = 'wrong_python_path'; Script = "def process_data(*a):`n    return (1.0,)"; PythonPath = 'C:\no_such_python'; Expect = 'python_path folder not found' }
     @{ Name = 'bad_json';         Script = "def process_data(*a):`n    return (1.0,)"; RawJson = '{ "python_path": "x", }'; Expect = 'GSPy loader: could not read' }
+    # python_path points at the wrong kind of Python (fake folders made below)
+    @{ Name = 'other_python_version'; Script = "def process_data(*a):`n    return (1.0,)"; PythonPath = 'FAKE:py312'; Expect = 'but python_path (' ; Expect2 = 'holds Python 3.12 (python312.dll)' }
+    @{ Name = 'python_path_is_venv'; Script = "def process_data(*a):`n    return (1.0,)"; PythonPath = 'FAKE:venv'; Expect = 'is a virtual environment. Set python_path to the Python installation it was made from: C:\Base\Python314' }
+    @{ Name = 'python_32bit';     Script = "def process_data(*a):`n    return (1.0,)"; PythonPath = 'FAKE:x86'; Expect = 'holds a 32-bit Python; GoldSim needs a 64-bit Python 3.' }
 )
 
 $root = Join-Path ([IO.Path]::GetTempPath()) ('gspy_error_scenarios_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory $root | Out-Null
+
+# Fake Python folders: another version's DLL, a venv (pyvenv.cfg, no DLL), a 32-bit DLL named like
+# the one the bridge imports.
+$coreImport = (Select-String -Path $core -Pattern 'python3\d+\.dll' -Encoding Default | Select-Object -First 1).Matches[0].Value
+$fake = @{}
+foreach ($k in 'py312', 'venv', 'x86') { $fake[$k] = Join-Path $root "_python_$k"; New-Item -ItemType Directory $fake[$k] | Out-Null }
+Set-Content (Join-Path $fake['py312'] 'python312.dll') 'placeholder' -Encoding ASCII
+Set-Content (Join-Path $fake['venv'] 'pyvenv.cfg') "home = C:\Base\Python314`ninclude-system-site-packages = false" -Encoding ASCII
+New-Item -ItemType Directory (Join-Path $fake['venv'] 'Scripts') | Out-Null
+Copy-Item (Join-Path $env:windir 'SysWOW64\version.dll') (Join-Path $fake['x86'] $coreImport)
 $runtime = (Resolve-Path $PythonRuntime).Path
 $noPythonPath = ($env:PATH -split ';' | Where-Object { $_ -and $_ -notmatch 'Python' }) -join ';'
 $failed = 0
@@ -97,7 +111,8 @@ foreach ($c in $cases) {
     if ($c.RawJson) { $json = $c.RawJson }
     else {
         $cfg = [ordered]@{
-            python_path = $(if ($c.PythonPath) { $c.PythonPath } else { $runtime })
+            python_path = $(if ($c.PythonPath -and $c.PythonPath.StartsWith('FAKE:')) { $fake[$c.PythonPath.Substring(5)] }
+                            elseif ($c.PythonPath) { $c.PythonPath } else { $runtime })
             script_path = 's.py'; function_name = 'process_data'; log_level = 2
             inputs = @(@{ name = 'x'; type = 'scalar'; dimensions = @() })
             outputs = '__OUTPUTS__'
@@ -116,7 +131,7 @@ foreach ($c in $cases) {
     $out = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
     if (-not $p.WaitForExit(30000)) { $p.Kill(); $reply = 'TIMEOUT (hung)' } else { $reply = ($out.Result + $err.Result).Trim() }
 
-    if ($reply.Contains($c.Expect)) { Write-Host ("PASS  {0}" -f $c.Name) }
+    if ($reply.Contains($c.Expect) -and (-not $c.Expect2 -or $reply.Contains($c.Expect2))) { Write-Host ("PASS  {0}" -f $c.Name) }
     else {
         $failed++
         Write-Host ("FAIL  {0}`n      expected: {1}`n      got:`n{2}" -f $c.Name, $c.Expect, (($reply -split "`n" | ForEach-Object { '        ' + $_ }) -join "`n")) -ForegroundColor Red

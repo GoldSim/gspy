@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.9.3] - 2026-12-03
+
+### Fixed
+- **Loader messages name the Python problem.** When `gspy_core.dll` would not load, the loader said only "Windows error 126: a DLL it needs is missing". It now reads which `python3XX.dll` the bridge imports and compares it with `python_path`. It reports:
+  - another Python version, naming both (e.g. 3.12 found, 3.14 needed);
+  - a virtual environment, naming the installation it was made from (`pyvenv.cfg` `home`);
+  - a 32-bit Python;
+  - a Python DLL that is present but is missing its own dependencies (usually the Visual C++ runtime).
+
+  The bridge's own check, which applies when the right Python is also on `PATH`, now also names the Python DLL or venv it found.
+- **Docs:** extract the release into a short path (under about 120 characters). Files in the bundled Python sit deep enough to pass Windows' 260-character limit from very deep folders.
+- **`gspy_log.txt` is no longer cut short.** Each process truncated the log when it first opened it, so with "Run in separate process" the DLL server wiped what GoldSim's own process had logged, or the other way round. The log now starts fresh only when it was last written more than 60 s ago or is over 5 MB; otherwise it is appended to. The header records the start time and process id.
+
+### Added
+- `tests/error_scenarios.ps1`: scenarios for a `python_path` that holds another Python version, a venv, or a 32-bit Python (24 in all).
+
 ## [1.9.2] - 2026-12-02
 
 ### Fixed

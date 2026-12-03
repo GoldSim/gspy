@@ -7,6 +7,8 @@
 #include <atomic>
 #include <mutex>
 #include <iostream>
+#include <filesystem>
+#include <process.h>
 
 // This static variable holds the connection to our log file
 static std::ofstream log_file;
@@ -39,9 +41,21 @@ void InitLogger(const std::string& filename, LogLevel level) {
     // Reset fallback flag for new initialization
     fallback_to_stderr = false;
     
-    // Open the file, clearing its contents for a fresh log each run
+    // Start a fresh log for each run, but append when the log was written moments ago: GoldSim and
+    // its DLL server ("Run in separate process") are separate processes of the same run, and the
+    // second must not wipe what the first wrote. A log over 5 MB always starts again.
     if (!log_file.is_open()) {
-        log_file.open(filename, std::ios::out | std::ios::trunc);
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        const fs::path path(filename);
+        bool append = false;
+        if (fs::exists(path, ec)) {
+            const auto written = fs::last_write_time(path, ec);
+            const auto size = fs::file_size(path, ec);
+            append = !ec && fs::file_time_type::clock::now() - written < std::chrono::seconds(60) &&
+                     size < 5u * 1024u * 1024u;
+        }
+        log_file.open(filename, std::ios::out | (append ? std::ios::app : std::ios::trunc));
         
         // Detect file open failures and enable fallback handling
         if (!log_file.is_open() || log_file.fail()) {
@@ -71,9 +85,13 @@ void WriteLogHeader() {
         std::cerr << "========================================\n";
         std::cerr.flush();
     } else if (log_file.is_open()) {
+        auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+        std::tm buf{};
+        localtime_s(&buf, &now);
         log_file << "========================================\n";
         log_file << "GSPy: The GoldSim-Python Bridge\n";
         log_file << "Version: " << GSPY_VERSION << "\n";
+        log_file << "Started: " << std::put_time(&buf, "%Y-%m-%d %X") << " (process " << _getpid() << ")\n";
         log_file << "========================================\n";
         log_file.flush();
     }
