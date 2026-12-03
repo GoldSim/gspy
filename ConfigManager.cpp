@@ -1,4 +1,4 @@
-    #include "ConfigManager.h"
+#include "ConfigManager.h"
 #include <Windows.h>
 #include <fstream>
 #include "json.hpp"

@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.9.0] - 2026-09-01
+
+### Added
+- **Native GoldSim error dialogs:** `gspy.error(msg)` text now appears in GoldSim's Fatal Error dialog. `SendErrorToGoldSim` passes a pointer to a static 1024-byte message buffer in `outargs[0]` and returns status `-1`, as described in GoldSim's External DLL interface (Appendix C). Previously the message was only logged and GoldSim showed a generic error (status `1`).
+- **Portable Python runtime support:** a relative `python_path` is resolved against the DLL's folder (e.g. `"./python_runtime"` or `"../../python_runtime"`), so a bundled, zero-install Python can ship with a model.
+- **Python environment checks:** before starting the interpreter, GSPy confirms that `python_path` exists and contains the `python3XX.dll` it was built for. Otherwise it logs the problem and shows a "Python Missing" or "Version Mismatch" message box instead of failing silently.
+- **`gspy.json` fallback:** if no `<DllName>.json` exists, GSPy reads `gspy.json` from the DLL's folder, so one `gspy.dll` + `gspy.json` pair needs no renaming. Matching-name configs still take priority.
+- **`gspy.schema.json`:** a JSON Schema for the configuration file.
+- **Time series output options:**
+  * Python may return a bare NumPy array instead of the `timestamps`/`data`/`time_basis`/`data_type` dictionary.
+  * When `timestamps` is omitted, GSPy generates daily calendar dates from 1/1/1970, or elapsed steps 0, 1, 2, ...
+  * `time_basis` and `data_type` can be set per output in `gspy.json`, as numbers or words (`"elapsed"`, `"instantaneous"`, `"change"`, `"discrete"`, ...). Values returned in the dictionary still win.
+  * Arrays are read through the Python buffer protocol (`PyObject_GetBuffer`) rather than by casting to `PyArrayObject*`.
+- **Examples restructured:** `01_simple_scalar` through `05_time_series`, each with its GoldSim model, `gspy.json` and README. New are `04_error_handling` (warnings vs fatal errors) and `05_time_series` (scalar, vector and matrix series; calendar and elapsed time; all 5 data types; automated result verification).
+
+### Changed
+- **Python stays loaded across realizations:** `FinalizePython()` (method 99, called after every realization) no longer calls `Py_Finalize()`, so the interpreter, the imported module and any module-level cache survive. `InitializePython()` returns immediately when already initialized. This removes per-realization start-up cost in Monte Carlo runs.
+- **Default log file:** `gspy_log.txt` in the DLL's folder (or `<script_name>_log.txt` when `script_name` is set).
+- **Logging:** removed routine debug lines (config read, module and function lookup, version report); messages now name the configuration file.
+- `python_314.props` links `user32.lib` (needed for the message boxes).
+
+### Compatibility
+- Existing models that use a renamed DLL with a matching JSON (e.g. `GSPy_314.dll` + `GSPy_314.json`) work unchanged.
+- Python scripts are unchanged; the time series dictionary format is still accepted.
+- The log file name no longer follows the DLL name: a renamed `GSPy_314.dll` now writes `gspy_log.txt`, not `GSPy_314_log.txt`.
+
 ## [1.8.9] - 2026-01-22
 
 ### Added

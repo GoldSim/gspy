@@ -30,7 +30,7 @@ When reporting bugs, please include:
    - Any error messages or log output
 
 3. **Supporting Files**:
-   - Log file contents (e.g., `my_calc_log.txt`)
+   - Log file contents (e.g., `gspy_log.txt`)
    - Sample JSON configuration file
    - Sample Python script that demonstrates the issue
    - GoldSim model file (if applicable)
@@ -65,7 +65,7 @@ For feature requests, please provide:
 
 3. **Testing**:
    - Test with the three-component architecture (DLL + JSON + Python script)
-   - Verify the naming convention (DLL and JSON must have matching names)
+   - Verify configuration lookup: a JSON matching the DLL name (e.g. `my_calc.json`), with fallback to `gspy.json`
    - Test with multiple Python environments
    - Test various data types (scalars, vectors, matrices, time series, lookup tables)
 
@@ -110,7 +110,7 @@ For feature requests, please provide:
    - New features require example implementations with complete three-component setup
    - Test data marshalling for all supported data types
    - Include appropriate error handling tests
-   - Verify naming convention compliance (DLL and JSON matching names)
+   - Verify configuration lookup (matching-name JSON first, then `gspy.json`)
 
 4. **Documentation**:
    - Update README.md if needed
